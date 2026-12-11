@@ -1,0 +1,58 @@
+## Ecommerce design patterns
+An illustrated catalogue of how leading retailers solve common ecommerce interface problems. Each pattern page collects 3 or more variants drawn in a single visual language, so the differences in approach are obvious at a glance.
+
+## Navigation & wayfinding
+How shoppers orient themselves and find their way around a store.
+- Mega-nav →
+- Breadcrumbs →
+- Mobile menu →
+- Footer sitemap →
+
+## Discovery & browse
+How shoppers explore a catalogue and narrow down to relevant products.
+- PLP grid →
+- Filter sidebar →
+- Sort dropdown →
+- Search overlay →
+- Search results page →
+- Empty search state →
+
+## Product detail
+How a single product is presented when a shopper drills in to inspect it.
+- PDP gallery →
+- Variant selector →
+- Price + promo badge →
+- Stock indicator →
+- Reviews block →
+- Q&A block →
+- Specs table →
+- Cross-sell row →
+- Sticky add-to-cart →
+
+## Cart & checkout
+From add-to-cart to order confirmation, the highest-stakes flow on the site.
+- Mini-cart →
+- Cart page →
+- Discount code input →
+- Checkout step indicator →
+- Address form →
+- Payment method picker →
+- Order summary →
+- Guest vs account choice →
+- Order confirmation →
+
+## Account & post-purchase
+What happens after the order. Often neglected, often the source of repeat-purchase value.
+- Sign-in / sign-up →
+- Account dashboard →
+- Order history →
+- Track order →
+- Returns flow →
+- Wishlist →
+
+## Trust & conversion
+The supporting cast. Small components that quietly nudge conversion across the journey.
+- Trust badges row →
+- Free shipping threshold meter →
+- Reviews summary →
+- Live chat placement →

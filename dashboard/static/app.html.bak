@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JARVIS Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:      #07090f;
+      --surface: rgba(255,255,255,0.04);
+      --border:  rgba(255,255,255,0.07);
+      --accent:  #6366f1;
+      --adim:    rgba(99,102,241,0.14);
+      --text:    #dde3ed;
+      --muted:   #5e6a7e;
+      --green:   #22c55e;
+      --gdim:    rgba(34,197,94,0.14);
+    }
+    html, body {
+      height: 100%; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    /* ── HEADER ── */
+    header {
+      flex-shrink: 0; display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(7,9,15,0.95);
+    }
+    .logo { font-size: 15px; font-weight: 700; letter-spacing: 6px; }
+    .logo em { color: var(--accent); font-style: normal; }
+    .pill {
+      display: flex; align-items: center; gap: 6px; padding: 4px 11px;
+      border-radius: 99px; background: var(--surface); border: 1px solid var(--border);
+      font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+      color: var(--muted); transition: all 0.3s;
+    }
+    .pill.on { background: var(--gdim); border-color: rgba(34,197,94,0.3); color: var(--green); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
+    .pill.on .dot { background: var(--green); animation: blink 2s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    .spacer { flex: 1; }
+    .enc-badge {
+      font-size: 9px; font-weight: 700; letter-spacing: 1.5px; padding: 3px 8px;
+      border-radius: 4px; display: none;
+    }
+    .enc-badge.on  { display: block; background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.25); color: var(--green); }
+    .enc-badge.off { display: block; background: rgba(255,100,100,0.08); border: 1px solid rgba(255,100,100,0.2); color: #f87171; }
+    .url { font-size: 10px; font-family: monospace; color: var(--muted); padding: 4px 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+    .url { white-space: nowrap; }
+
+    /* ── PHONE PAGES ── */
+    .tabs {
+      flex-shrink: 0; display: flex; gap: 6px; padding: 8px 10px;
+      overflow-x: auto; border-bottom: 1px solid var(--border);
+      background: rgba(7,9,15,0.95);
+    }
+    .tab {
+      flex: 1; min-width: max-content; padding: 9px 13px;
+      border: 1px solid var(--border); border-radius: 9px;
+      color: var(--muted); background: var(--surface); font-size: 11px;
+      font-weight: 700; letter-spacing: .5px; cursor: pointer;
+    }
+    .tab.active { color: var(--text); border-color: var(--accent); background: var(--adim); }
+    .page { display: none; flex: 1; min-height: 0; }
+    .page.active { display: flex; flex-direction: column; }
+    .remote-page { gap: 12px; padding: 14px; overflow-y: auto; }
+    .remote-card {
+      width: 100%; max-width: 680px; margin: 0 auto; padding: 16px;
+      border: 1px solid var(--border); border-radius: 14px;
+      background: var(--surface);
+    }
+    .remote-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+    .remote-help { color: var(--muted); font-size: 12px; line-height: 1.5; margin-bottom: 14px; }
+    .remote-status { min-height: 18px; color: var(--muted); font-size: 12px; margin-top: 10px; }
+    .mouse-pad {
+      width: 100%; max-width: 720px; height: 72vh; max-height: 640px; min-height: 280px;
+      margin: 0 auto 12px; display: grid; place-items: center;
+      border: 1px solid rgba(99,102,241,.55); border-radius: 14px;
+      background:
+        linear-gradient(rgba(99,102,241,.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(99,102,241,.07) 1px, transparent 1px),
+        rgba(99,102,241,.06);
+      background-size: 24px 24px; color: var(--muted); font-size: 12px;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .remote-actions { display: flex; gap: 9px; }
+    .remote-btn {
+      flex: 1; padding: 12px; border: 1px solid var(--border);
+      border-radius: 10px; color: var(--text); background: var(--surface);
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .remote-btn:active { transform: scale(.98); }
+    .remote-btn.primary { background: var(--accent); border-color: var(--accent); color: white; }
+    .remote-btn.danger { color: #f87171; border-color: rgba(248,113,113,.35); }
+    .screen-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .screen-tools .remote-status { flex: 1; margin: 0; }
+    #screen-frame {
+      position: relative; width: 100%; min-height: 180px; display: grid; place-items: center;
+      overflow: auto; border: 1px solid var(--border); border-radius: 10px;
+      background: #020308;
+    }
+    #screen-frame:fullscreen {
+      width: 100vw; height: 100vh; max-width: none; max-height: none;
+      min-height: 0; border: 0; border-radius: 0; overflow: hidden;
+    }
+    #screen-frame.css-fullscreen {
+      position: fixed; z-index: 10000; inset: 0;
+      width: 100vw; height: 100vh; height: 100dvh;
+      max-width: none; max-height: none; min-height: 0;
+      border: 0; border-radius: 0; overflow: hidden;
+    }
+    #screen-preview { display: block; width: auto; height: auto; max-width: 100%; max-height: 72vh; object-fit: contain; }
+    #screen-frame:fullscreen #screen-preview { width: 100%; height: 100%; max-width: none; max-height: none; }
+    #screen-frame.css-fullscreen #screen-preview { width: 100%; height: 100%; max-width: none; max-height: none; }
+    .screen-exit-fullscreen {
+      display: none; position: absolute; z-index: 1; top: 12px; right: 12px;
+      width: auto; padding: 10px 14px; background: rgba(7,9,15,.88);
+    }
+    #screen-frame:fullscreen .screen-exit-fullscreen,
+    #screen-frame.css-fullscreen .screen-exit-fullscreen { display: block; }
+    .volume-line { display: flex; align-items: center; gap: 12px; }
+    #volume-slider { flex: 1; accent-color: var(--accent); }
+    #volume-value { width: 42px; text-align: right; font: 12px monospace; }
+    .power-separator { height: 1px; background: var(--border); margin: 18px 0; }
+    @media (max-width: 480px) {
+      .tab { padding: 9px 10px; font-size: 10px; }
+      .remote-page { padding: 10px; }
+      .remote-card { padding: 13px; }
+      .url { display: none; }
+    }
+
+    /* ── FEED ── */
+    main { flex: 1; overflow-y: auto; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 10px; }
+    main::-webkit-scrollbar { width: 3px; }
+    main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.55; animation: pop 0.18s ease; }
+    @keyframes pop { from { opacity:0; transform:translateY(4px); } }
+    .msg-j   { align-self:flex-start; background:var(--adim);   border:1px solid rgba(99,102,241,0.18); border-bottom-left-radius:4px; }
+    .msg-u   { align-self:flex-end;   background:var(--surface); border:1px solid var(--border);        border-bottom-right-radius:4px; }
+    .msg-sys { align-self:center; font-size:11px; color:var(--muted); padding:2px 0; background:transparent; border:none; letter-spacing:0.3px; }
+    .lbl { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; margin-bottom:4px; }
+    .msg-j .lbl { color:var(--accent); }
+    .msg-u .lbl { color:var(--muted); text-align:right; }
+
+    /* ── FILE CARD ── */
+    .msg-file {
+      align-self: flex-end;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; border-bottom-right-radius: 4px;
+      padding: 11px 14px; display: flex; align-items: center; gap: 12px;
+      max-width: 82%; animation: pop 0.18s ease;
+    }
+    .fc-icon { font-size: 26px; flex-shrink: 0; }
+    .fc-meta { flex: 1; min-width: 0; }
+    .fc-lbl  { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; color:var(--muted); margin-bottom:4px; }
+    .fc-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fc-size { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .fc-bar-wrap { height: 3px; background: var(--border); border-radius: 2px; margin-top: 7px; overflow: hidden; }
+    .fc-bar { height: 100%; width: 0%; background: var(--accent); border-radius: 2px; transition: width 0.12s linear; }
+    .fc-status { font-size: 10px; font-weight: 700; letter-spacing: 1px; flex-shrink: 0; color: var(--muted); }
+    .fc-status.done { color: var(--green); }
+    .fc-status.err  { color: #f87171; }
+    .fc-dl { display:block; margin-top:6px; font-size:11px; color:var(--accent); text-decoration:none; font-weight:600; }
+    .fc-dl:hover { opacity: 0.8; }
+
+    /* ── FOOTER ── */
+    footer { flex-shrink:0; padding:10px 14px; border-top:1px solid var(--border); background:rgba(7,9,15,0.95); display:flex; gap:8px; align-items:center; }
+    #inp { flex:1; padding:11px 14px; background:var(--surface); border:1.5px solid var(--border); border-radius:12px; color:var(--text); font-size:14px; outline:none; transition:border-color 0.15s; }
+    #inp:focus { border-color: var(--accent); }
+    #inp::placeholder { color: var(--muted); }
+    .btn { padding:11px 15px; border:none; border-radius:12px; font-size:11px; font-weight:700; letter-spacing:1.5px; cursor:pointer; transition:opacity 0.15s,transform 0.1s; }
+    .btn:active { transform: scale(0.96); }
+    .btn:hover  { opacity: 0.82; }
+    .btn-send { background: var(--accent); color: #fff; }
+    .btn-wake { background:var(--surface); border:1px solid var(--border); color:var(--muted); display:none; }
+    .btn-wake.show { display:block; color:var(--green); border-color:rgba(34,197,94,0.35); }
+    .btn-attach {
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
+      cursor: pointer; transition: opacity 0.15s, transform 0.1s; display: flex;
+      align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .btn-attach:hover  { opacity: 0.82; border-color: var(--accent); color: var(--accent); }
+    .btn-attach:active { transform: scale(0.96); }
+
+    /* ── MIC BUTTON ── */
+    #mic-btn {
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
+      cursor: pointer; transition: opacity 0.15s, transform 0.1s, background 0.2s, border-color 0.2s;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    #mic-btn.header-mic { padding: 7px 10px; font-size: 14px; white-space: nowrap; }
+    #mic-btn:hover  { opacity: 0.82; border-color: var(--accent); color: var(--accent); }
+    #mic-btn:active { transform: scale(0.96); }
+    #mic-btn.recording {
+      background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.45); color: #ef4444;
+      animation: mic-pulse 1s ease-in-out infinite;
+    }
+    #mic-btn.unsupported { opacity: 0.3; cursor: not-allowed; }
+    @keyframes mic-pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.65;transform:scale(0.97)} }
+
+    /* ── TOAST ── */
+    #toast {
+      position:fixed; top:66px; left:50%; transform:translateX(-50%) translateY(-8px);
+      background:rgba(34,197,94,0.16); border:1px solid rgba(34,197,94,0.4);
+      color:var(--green); font-size:12px; font-weight:700; letter-spacing:1px;
+      padding:7px 18px; border-radius:99px;
+      opacity:0; transition:opacity 0.22s,transform 0.22s;
+      pointer-events:none; white-space:nowrap;
+    }
+    #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div id="toast"></div>
+  <header>
+    <div class="logo"><em>J</em>ARVIS</div>
+    <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
+    <div class="enc-badge" id="enc">AES-GCM</div>
+    <button id="mic-btn" class="header-mic" onclick="doMic()"
+            title="Tocca per parlare con JARVIS" aria-label="Attiva il microfono">🎤</button>
+    <div class="spacer"></div>
+    <div class="url">__IP__:__PORT__</div>
+  </header>
+  <nav class="tabs" aria-label="Remote dashboard pages">
+    <button class="tab active" data-page="chat-page">Chat</button>
+    <button class="tab" data-page="mouse-page">Mouse pad</button>
+    <button class="tab" data-page="screen-page">Schermo</button>
+    <button class="tab" data-page="control-page">Audio / Power</button>
+  </nav>
+  <section id="chat-page" class="page active">
+    <main id="feed"></main>
+    <footer>
+      <input id="inp" placeholder="Send a command to JARVIS…" autocomplete="off">
+      <label class="btn-attach" for="file-inp" title="Send file">📎</label>
+      <input type="file" id="file-inp" multiple accept="*/*" style="display:none">
+      <button class="btn btn-wake" id="wake" onclick="doWake()">WAKE</button>
+      <button class="btn btn-send" onclick="doSend()">SEND</button>
+    </footer>
+  </section>
+  <section id="mouse-page" class="page remote-page">
+    <div class="remote-card">
+      <div class="remote-title">Touchpad del computer</div>
+      <div class="remote-help">Tocca senza trascinare per fare clic sinistro nel punto attuale. Trascina per spostare il puntatore.</div>
+      <div id="mouse-pad" class="mouse-pad" role="application" aria-label="Computer mouse touchpad">
+        <span>Trascina o tocca</span>
+      </div>
+      <div class="remote-actions">
+        <button class="remote-btn primary" id="left-click">Clic sinistro</button>
+        <button class="remote-btn" id="right-click">Clic destro</button>
+      </div>
+      <div id="mouse-status" class="remote-status" aria-live="polite"></div>
+    </div>
+  </section>
+  <section id="screen-page" class="page remote-page">
+    <div class="remote-card">
+      <div class="remote-title">Schermo del computer</div>
+      <div class="remote-help">Video live dello schermo mentre questa schermata è aperta. Tocca 🎤 per parlare con JARVIS.</div>
+      <div class="screen-tools">
+        <div id="screen-status" class="remote-status" aria-live="polite">Connessione live in corso…</div>
+        <button class="remote-btn" id="screen-refresh">Ricollega</button>
+        <button class="remote-btn" id="screen-fullscreen">Schermo intero</button>
+      </div>
+      <div id="screen-frame">
+        <canvas id="screen-preview" aria-label="Schermo del computer"></canvas>
+        <button class="remote-btn screen-exit-fullscreen" id="screen-fullscreen-exit">Esci da schermo intero</button>
+      </div>
+    </div>
+  </section>
+  <section id="control-page" class="page remote-page">
+    <div class="remote-card">
+      <div class="remote-title">Controllo JARVIS</div>
+      <div class="remote-help">Metti JARVIS in sleep o riattivalo dal telefono. Sleep richiede la wake word attiva.</div>
+      <div class="remote-actions">
+        <button class="remote-btn primary" id="jarvis-wake">Wake</button>
+        <button class="remote-btn" id="jarvis-sleep">Sleep</button>
+      </div>
+      <div id="jarvis-status" class="remote-status" aria-live="polite"></div>
+      <div class="power-separator"></div>
+      <div class="remote-title">Volume del computer</div>
+      <div class="volume-line">
+        <input id="volume-slider" type="range" min="0" max="100" value="50" aria-label="Volume">
+        <span id="volume-value">50%</span>
+      </div>
+      <div class="remote-actions" style="margin-top:12px">
+        <button class="remote-btn" id="mute-toggle">Disattiva audio</button>
+      </div>
+      <div id="volume-status" class="remote-status" aria-live="polite"></div>
+      <div class="power-separator"></div>
+      <div class="remote-title">Alimentazione</div>
+      <div class="remote-help">La richiesta parte solo dopo la conferma; su Windows è previsto un conto alla rovescia di 10 secondi.</div>
+      <div class="remote-actions">
+        <button class="remote-btn danger" id="shutdown-button">Spegni</button>
+        <button class="remote-btn danger" id="restart-button">Riavvia</button>
+      </div>
+      <div id="power-status" class="remote-status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <script>
+    // ── Auth — bearer token ───────────────────────────────────────────────────
+    const _authToken  = sessionStorage.getItem('jarvis_token');
+    const _sessionKey = sessionStorage.getItem('jarvis_key');
+
+    if (!_authToken) {
+      location.replace('/login');
+    }
+
+    function _authHeader() { return { 'Authorization': `Bearer ${_authToken}` }; }
+    function _authFetch(url, opts = {}) {
+      opts.headers = Object.assign({}, opts.headers, _authHeader());
+      return fetch(url, opts);
+    }
+
+    // ── AES-256-GCM encryption (Web Crypto) ──────────────────────────────────
+    //
+    // WHAT CHANGED, AND WHY THE LIBRARY WENT WITH IT
+    //   This used CryptoJS with AES-CBC and a key of SHA256(pairingKey+salt).
+    //   Two problems, both on the server side of the same conversation:
+    //
+    //   CBC hides a message but does not authenticate it, so an attacker on the
+    //   same network could alter the ciphertext and the assistant would act on
+    //   whatever fell out. GCM refuses a message that has been touched.
+    //
+    //   One round of SHA-256 over an eight-character key is an offline search
+    //   measured in seconds on a GPU. PBKDF2 at 200k rounds makes each guess
+    //   about a hundred thousand times more expensive, and costs this page one
+    //   derivation at pairing time.
+    //
+    //   Both are native in Web Crypto, so the 60 KB CryptoJS bundle is no
+    //   longer needed. crypto.subtle exists only in a secure context, which is
+    //   why the server now insists on HTTPS instead of quietly falling back.
+    const _AES_SALT   = 'JARVIS-DASHBOARD-v1';
+    const _KDF_ROUNDS = 200000;
+    let _aesKey = null;
+
+    async function _initCrypto(key) {
+      if (!window.crypto || !crypto.subtle) return false;
+      try {
+        const enc  = new TextEncoder();
+        const base = await crypto.subtle.importKey(
+          'raw', enc.encode(key), 'PBKDF2', false, ['deriveKey']);
+        _aesKey = await crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: enc.encode(_AES_SALT),
+            iterations: _KDF_ROUNDS, hash: 'SHA-256' },
+          base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+        return true;
+      } catch { return false; }
+    }
+
+    async function _encrypt(plaintext) {
+      if (!_aesKey) return null;
+      try {
+        // A fresh 12-byte nonce per message. Reusing one under the same key is
+        // the single way to break GCM, so it is generated here and never
+        // stored, cached or derived from anything.
+        const nonce = crypto.getRandomValues(new Uint8Array(12));
+        const ct    = new Uint8Array(await crypto.subtle.encrypt(
+          { name: 'AES-GCM', iv: nonce },
+          _aesKey, new TextEncoder().encode(plaintext)));
+        const out = new Uint8Array(nonce.length + ct.length);
+        out.set(nonce, 0);
+        out.set(ct, nonce.length);
+        let bin = '';
+        for (const b of out) bin += String.fromCharCode(b);
+        return btoa(bin);
+      } catch { return null; }
+    }
+
+    let _encReady  = false;
+    const encBadge = document.getElementById('enc');
+    encBadge.textContent = 'AES-GCM';
+    // Deriving the key is PBKDF2 over 200k rounds, so it is awaited rather than
+    // done inline — on a phone that is a few hundred milliseconds, and blocking
+    // the parse for it would stall the whole page.
+    (async () => {
+      _encReady = _sessionKey ? await _initCrypto(_sessionKey) : false;
+      if (_encReady) {
+        encBadge.className = 'enc-badge on';
+      } else {
+        encBadge.className = 'enc-badge off';
+        encBadge.textContent = 'NO ENC';
+      }
+    })();
+
+    // ── WebSocket ─────────────────────────────────────────────────────────────
+    const feed  = document.getElementById('feed');
+    const pill  = document.getElementById('pill');
+    const stTxt = document.getElementById('st');
+    const wake  = document.getElementById('wake');
+
+    const _wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const _wsUrl   = `${_wsProto}://${location.host}/ws?token=${encodeURIComponent(_authToken)}`;
+    const ws       = new WebSocket(_wsUrl);
+
+    ws.onopen    = () => { sys('Remote session active.'); toast('Connected to JARVIS'); };
+    ws.onclose   = () => sys('Connection lost — refresh to reconnect.');
+    ws.onerror   = () => sys('Connection error.');
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'log')           append(m.speaker, m.text);
+      if (m.type === 'status')        setStatus(m.state);
+      if (m.type === 'wake')          sys('Wake word detected — connecting…');
+      if (m.type === 'sys')           sys(m.text);
+      if (m.type === 'file_received') _onFileReceived(m);
+    };
+
+    function setStatus(s) {
+      if (s === 'active') {
+        pill.className = 'pill on'; stTxt.textContent = 'Active'; wake.classList.remove('show');
+      } else {
+        pill.className = 'pill'; stTxt.textContent = 'Sleeping'; wake.classList.add('show');
+      }
+    }
+
+    function append(speaker, text) {
+      const d = document.createElement('div');
+      if (speaker === 'jarvis') {
+        d.className = 'msg msg-j';
+        d.innerHTML = `<div class="lbl">Jarvis</div>${esc(text)}`;
+      } else {
+        d.className = 'msg msg-u';
+        d.innerHTML = `<div class="lbl">You</div>${esc(text)}`;
+      }
+      feed.appendChild(d);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function sys(text) {
+      const d = document.createElement('div');
+      d.className = 'msg msg-sys'; d.textContent = text;
+      feed.appendChild(d); feed.scrollTop = feed.scrollHeight;
+    }
+
+    function esc(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    // ── File helpers ──────────────────────────────────────────────────────────
+    function _fileIcon(name) {
+      const ext = (name.split('.').pop() || '').toLowerCase();
+      if (['jpg','jpeg','png','gif','webp','heic','heif','avif','bmp','svg'].includes(ext)) return '🖼️';
+      if (['mp4','mov','avi','mkv','webm','m4v','3gp'].includes(ext))                       return '🎬';
+      if (['mp3','m4a','wav','flac','aac','ogg','opus'].includes(ext))                      return '🎵';
+      if (['pdf'].includes(ext))                                                             return '📋';
+      if (['doc','docx','txt','md','rtf','odt'].includes(ext))                              return '📝';
+      if (['xls','xlsx','csv','ods'].includes(ext))                                         return '📊';
+      if (['ppt','pptx','odp'].includes(ext))                                               return '📑';
+      if (['zip','rar','7z','tar','gz','bz2','xz'].includes(ext))                          return '📦';
+      if (['apk','exe','dmg','deb','rpm','msi'].includes(ext))                              return '⚙️';
+      return '📎';
+    }
+
+    function _fmtSize(bytes) {
+      if (bytes < 1024)             return bytes + ' B';
+      if (bytes < 1024 * 1024)     return (bytes / 1024).toFixed(1) + ' KB';
+      if (bytes < 1024 ** 3)       return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+      return (bytes / 1024 ** 3).toFixed(2) + ' GB';
+    }
+
+    // ── File upload (phone → computer) ────────────────────────────────────────
+    function _uploadFile(file) {
+      const id = 'fc_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+
+      // Create file card in feed
+      const card = document.createElement('div');
+      card.className = 'msg-file';
+      card.id = id;
+      card.innerHTML = `
+        <div class="fc-icon">${_fileIcon(file.name)}</div>
+        <div class="fc-meta">
+          <div class="fc-lbl">Sending</div>
+          <div class="fc-name">${esc(file.name)}</div>
+          <div class="fc-size">${_fmtSize(file.size)}</div>
+          <div class="fc-bar-wrap"><div class="fc-bar" id="${id}_bar"></div></div>
+        </div>
+        <div class="fc-status" id="${id}_st">0%</div>
+      `;
+      feed.appendChild(card);
+      feed.scrollTop = feed.scrollHeight;
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload');
+      xhr.setRequestHeader('Authorization', `Bearer ${_authToken}`);
+
+      xhr.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        const pct = Math.round(e.loaded / e.total * 100);
+        const bar = document.getElementById(`${id}_bar`);
+        const st  = document.getElementById(`${id}_st`);
+        if (bar) bar.style.width = pct + '%';
+        if (st)  st.textContent  = pct + '%';
+      };
+
+      xhr.onload = () => {
+        const bar  = document.getElementById(`${id}_bar`);
+        const st   = document.getElementById(`${id}_st`);
+        const meta = card.querySelector('.fc-meta');
+        const lbl  = card.querySelector('.fc-lbl');
+        if (xhr.status === 200) {
+          let savedName = file.name;
+          try { savedName = JSON.parse(xhr.responseText).name || file.name; } catch {}
+          const dlUrl = `/uploads/${encodeURIComponent(savedName)}?token=${encodeURIComponent(_authToken)}`;
+          if (bar)  { bar.style.width = '100%'; bar.style.background = 'var(--green)'; }
+          if (st)   { st.textContent = '✓'; st.className = 'fc-status done'; }
+          if (lbl)  lbl.textContent = 'Sent';
+          if (meta) meta.insertAdjacentHTML('beforeend',
+            `<a class="fc-dl" href="${dlUrl}" download="${esc(savedName)}">⬇ Download back</a>`);
+          toast('File sent!');
+        } else {
+          let errMsg = 'Upload failed';
+          try { errMsg = JSON.parse(xhr.responseText).error || errMsg; } catch {}
+          if (bar) bar.style.background = '#f87171';
+          if (st)  { st.textContent = 'ERR'; st.className = 'fc-status err'; }
+          if (lbl) lbl.textContent = errMsg;
+        }
+      };
+
+      xhr.onerror = () => {
+        const st  = document.getElementById(`${id}_st`);
+        const lbl = card.querySelector('.fc-lbl');
+        if (st)  { st.textContent = 'ERR'; st.className = 'fc-status err'; }
+        if (lbl) lbl.textContent = 'Connection error';
+      };
+
+      const fd = new FormData();
+      fd.append('file', file);
+      xhr.send(fd);
+    }
+
+    // File received by another WebSocket client (e.g., second open tab)
+    function _onFileReceived(m) {
+      const dlUrl = `/uploads/${encodeURIComponent(m.name)}?token=${encodeURIComponent(_authToken)}`;
+      const card  = document.createElement('div');
+      card.className = 'msg-file';
+      card.innerHTML = `
+        <div class="fc-icon">${_fileIcon(m.name)}</div>
+        <div class="fc-meta">
+          <div class="fc-lbl">Received</div>
+          <div class="fc-name">${esc(m.name)}</div>
+          <div class="fc-size">${_fmtSize(m.size)}</div>
+          <a class="fc-dl" href="${dlUrl}" download="${esc(m.name)}">⬇ Download</a>
+        </div>
+        <div class="fc-status done">✓</div>
+      `;
+      feed.appendChild(card);
+      feed.scrollTop = feed.scrollHeight;
+      toast('File received on computer!');
+    }
+
+    // File input change handler
+    document.getElementById('file-inp').addEventListener('change', function () {
+      Array.from(this.files).forEach(_uploadFile);
+      this.value = ''; // reset so the same file can be re-sent
+    });
+
+    // ── Commands ──────────────────────────────────────────────────────────────
+    async function doSend() {
+      const inp = document.getElementById('inp');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      append('user', txt);
+      const enc  = await _encrypt(txt);
+      const body = enc ? { enc } : { text: txt };
+      _authFetch('/api/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    }
+
+    function doWake() {
+      sys('Sending wake signal…');
+      _authFetch('/api/wake', { method: 'POST' });
+    }
+
+    // ── Remote mouse, screen, volume and power ───────────────────────────────
+    async function _remoteJson(url, method = 'GET', payload = null) {
+      const opts = { method };
+      if (payload !== null) {
+        opts.headers = { 'Content-Type': 'application/json' };
+        opts.body = JSON.stringify(payload);
+      }
+      const response = await _authFetch(url, opts);
+      let data = {};
+      try { data = await response.json(); } catch {}
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      return data;
+    }
+
+    const _pages = Array.from(document.querySelectorAll('.page'));
+    let _activePage = 'chat-page';
+    document.querySelectorAll('.tab').forEach(button => {
+      button.addEventListener('click', () => {
+        const pageId = button.dataset.page;
+        _activePage = pageId;
+        _pages.forEach(page => page.classList.toggle('active', page.id === pageId));
+        document.querySelectorAll('.tab').forEach(tab =>
+          tab.classList.toggle('active', tab === button));
+        if (pageId === 'mouse-page') _loadRemoteInfo();
+        if (pageId === 'screen-page') _startScreenRefresh();
+        else _stopScreenRefresh();
+        if (pageId === 'control-page') _loadRemoteVolume();
+      });
+    });
+
+    const _mousePad = document.getElementById('mouse-pad');
+    let _mousePointer = null;
+    let _pendingPointerMove = null;
+    let _sendingPointerMove = false;
+    let _pointerMoveError = null;
+
+    async function _drainPointerMoves() {
+      if (_sendingPointerMove) return;
+      _sendingPointerMove = true;
+      try {
+        while (_pendingPointerMove) {
+          const delta = _pendingPointerMove;
+          _pendingPointerMove = null;
+          await _remoteJson('/api/remote/mouse', 'POST',
+            { action: 'move_relative', dx: delta.dx, dy: delta.dy });
+        }
+      } catch (e) {
+        _pointerMoveError = e;
+        document.getElementById('mouse-status').textContent = e.message;
+      } finally {
+        _sendingPointerMove = false;
+        if (_pendingPointerMove) _drainPointerMoves();
+      }
+    }
+
+    function _moveRemotePointer(dx, dy) {
+      const rect = _mousePad.getBoundingClientRect();
+      _pointerMoveError = null;
+      const delta = _pendingPointerMove || { dx: 0, dy: 0 };
+      delta.dx = Math.max(-2, Math.min(2, delta.dx + dx / rect.width));
+      delta.dy = Math.max(-2, Math.min(2, delta.dy + dy / rect.height));
+      _pendingPointerMove = delta;
+      _drainPointerMoves();
+    }
+
+    _mousePad.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      _mousePad.setPointerCapture(event.pointerId);
+      _mousePointer = {
+        id: event.pointerId,
+        startX: event.clientX, startY: event.clientY,
+        lastX: event.clientX, lastY: event.clientY, moved: false,
+      };
+    });
+    _mousePad.addEventListener('pointermove', event => {
+      if (!_mousePointer || event.pointerId !== _mousePointer.id) return;
+      const point = _mousePointer;
+      if (!point.moved &&
+          Math.hypot(event.clientX - point.startX,
+                     event.clientY - point.startY) <= 8) return;
+      const dx = point.moved ? event.clientX - point.lastX : event.clientX - point.startX;
+      const dy = point.moved ? event.clientY - point.lastY : event.clientY - point.startY;
+      point.moved = true;
+      point.lastX = event.clientX;
+      point.lastY = event.clientY;
+      _moveRemotePointer(dx, dy);
+    });
+    _mousePad.addEventListener('pointerup', async event => {
+      if (!_mousePointer || event.pointerId !== _mousePointer.id) return;
+      const wasTap = !_mousePointer.moved;
+      _mousePointer = null;
+      if (wasTap) await _sendMouseAction('left');
+      try { _mousePad.releasePointerCapture(event.pointerId); } catch {}
+    });
+    _mousePad.addEventListener('pointercancel', () => { _mousePointer = null; });
+    _mousePad.addEventListener('contextmenu', event => event.preventDefault());
+
+    async function _sendMouseAction(action) {
+      const status = document.getElementById('mouse-status');
+      try {
+        await _remoteJson('/api/remote/mouse', 'POST', { action });
+        status.textContent = action === 'right' ? 'Clic destro inviato.' : 'Clic sinistro inviato.';
+      } catch (e) { status.textContent = e.message; }
+    }
+    document.getElementById('left-click').addEventListener('click',
+      () => _sendMouseAction('left'));
+    document.getElementById('right-click').addEventListener('click',
+      () => _sendMouseAction('right'));
+
+    async function _loadRemoteInfo() {
+      try {
+        const info = await _remoteJson('/api/remote/info');
+        _mousePad.style.aspectRatio = `${info.width} / ${info.height}`;
+        document.getElementById('mouse-status').textContent =
+          `Desktop ${info.width} × ${info.height}`;
+      } catch (e) {
+        document.getElementById('mouse-status').textContent = e.message;
+      }
+    }
+
+    let _screenWs = null;
+    let _screenReconnectTimer = null;
+    let _screenInfo = null;
+    let _screenRetryAfter = 0;
+    let _screenFrameCount = 0;
+    let _screenFpsSince = 0;
+    function _startScreenRefresh() {
+      _stopScreenRefresh();
+      if (_activePage !== 'screen-page') return;
+      const wait = Math.max(0, _screenRetryAfter - Date.now());
+      if (wait) {
+        _screenReconnectTimer = setTimeout(_connectRemoteScreen, wait);
+      } else {
+        _connectRemoteScreen();
+      }
+    }
+    function _connectRemoteScreen() {
+      _screenReconnectTimer = null;
+      if (_activePage !== 'screen-page') return;
+      const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(
+        `${wsProto}://${location.host}/ws/remote-screen?token=${encodeURIComponent(_authToken)}`
+      );
+      let frameBusy = false;
+      ws.binaryType = 'blob';
+      _screenWs = ws;
+      document.getElementById('screen-status').textContent = 'Connessione live in corso…';
+      ws.onmessage = event => {
+        if (typeof event.data === 'string') {
+          let message = {};
+          try { message = JSON.parse(event.data); } catch {}
+          if (message.type === 'info') {
+            _screenInfo = message;
+            _screenFrameCount = 0;
+            _screenFpsSince = performance.now();
+            document.getElementById('screen-status').textContent =
+              `${message.width} × ${message.height} · Live · attesi ${message.fps} fps`;
+          } else if (message.type === 'error') {
+            document.getElementById('screen-status').textContent = message.text;
+          }
+          return;
+        }
+        if (_activePage !== 'screen-page' || frameBusy) return;
+        frameBusy = true;
+        createImageBitmap(event.data).then(bitmap => {
+          if (_screenWs !== ws || _activePage !== 'screen-page') {
+            bitmap.close();
+            return;
+          }
+          const canvas = document.getElementById('screen-preview');
+          if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+          }
+          canvas.getContext('2d', { alpha: false }).drawImage(bitmap, 0, 0);
+          bitmap.close();
+          _screenFrameCount++;
+          const now = performance.now();
+          const elapsed = now - _screenFpsSince;
+          if (_screenInfo && elapsed >= 1000) {
+            const fps = Math.round(_screenFrameCount * 1000 / elapsed);
+            document.getElementById('screen-status').textContent =
+              `${_screenInfo.width} × ${_screenInfo.height} · ${fps} fps`;
+            _screenFrameCount = 0;
+            _screenFpsSince = now;
+          }
+        }).catch(error => {
+          if (_screenWs === ws)
+            document.getElementById('screen-status').textContent =
+              `Errore decodifica schermo: ${error.message}`;
+        }).finally(() => { frameBusy = false; });
+      };
+      ws.onerror = () => {
+        if (_screenWs === ws)
+          document.getElementById('screen-status').textContent = 'Errore nello stream dello schermo.';
+      };
+      ws.onclose = event => {
+        if (_screenWs !== ws) return;
+        _screenWs = null;
+        if (_activePage !== 'screen-page') return;
+        if (event.code === 1013) {
+          document.getElementById('screen-status').textContent =
+            'Stream già aperto in un’altra scheda.';
+          return;
+        }
+        document.getElementById('screen-status').textContent =
+          'Stream interrotto; nuovo tentativo…';
+        if (event.code === 4001) {
+          document.getElementById('screen-status').textContent =
+            'Sessione remota scaduta: ricarica la pagina e accedi di nuovo.';
+          return;
+        }
+        _screenReconnectTimer = setTimeout(_startScreenRefresh, 1500);
+      };
+    }
+    function _stopScreenRefresh() {
+      if (_screenReconnectTimer) clearTimeout(_screenReconnectTimer);
+      _screenReconnectTimer = null;
+      const ws = _screenWs;
+      _screenWs = null;
+      if (ws && ws.readyState < 2) {
+        _screenRetryAfter = Date.now() + 300;
+        ws.close();
+      }
+      _screenInfo = null;
+      _screenFrameCount = 0;
+      const canvas = document.getElementById('screen-preview');
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    document.getElementById('screen-refresh').addEventListener('click',
+      _startScreenRefresh);
+    async function _leaveScreenFullscreen() {
+      const frame = document.getElementById('screen-frame');
+      try {
+        if (document.fullscreenElement === frame) {
+          await document.exitFullscreen();
+        }
+      } catch {}
+      frame.classList.remove('css-fullscreen');
+      document.getElementById('screen-fullscreen').textContent = 'Schermo intero';
+    }
+    async function _enterScreenFullscreen() {
+      const frame = document.getElementById('screen-frame');
+      if (frame.requestFullscreen) {
+        try {
+          await frame.requestFullscreen();
+          if (document.fullscreenElement === frame) return;
+        } catch {}
+      }
+      frame.classList.add('css-fullscreen');
+      document.getElementById('screen-fullscreen').textContent = 'Esci da schermo intero';
+    }
+    async function _toggleScreenFullscreen() {
+      const frame = document.getElementById('screen-frame');
+      if (frame.classList.contains('css-fullscreen') ||
+          document.fullscreenElement === frame) {
+        await _leaveScreenFullscreen();
+      } else {
+        await _enterScreenFullscreen();
+      }
+    }
+    document.getElementById('screen-fullscreen').addEventListener('click',
+      _toggleScreenFullscreen);
+    document.getElementById('screen-fullscreen-exit').addEventListener('click',
+      _leaveScreenFullscreen);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' &&
+          document.getElementById('screen-frame').classList.contains('css-fullscreen'))
+        _leaveScreenFullscreen();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      const frame = document.getElementById('screen-frame');
+      if (document.fullscreenElement !== frame && !frame.classList.contains('css-fullscreen'))
+        document.getElementById('screen-fullscreen').textContent = 'Schermo intero';
+    });
+
+    let _remoteMuted = false;
+    let _volumeTimer = null;
+    function _updateVolumeUi(level, muted) {
+      _remoteMuted = muted === true;
+      document.getElementById('volume-slider').value = level;
+      document.getElementById('volume-value').textContent = `${level}%`;
+      document.getElementById('mute-toggle').textContent =
+        _remoteMuted ? 'Riattiva audio' : 'Disattiva audio';
+    }
+    async function _loadRemoteVolume() {
+      const status = document.getElementById('volume-status');
+      try {
+        const data = await _remoteJson('/api/remote/volume');
+        _updateVolumeUi(data.level, data.muted);
+        status.textContent = data.muted ? 'Audio disattivato.' : 'Volume pronto.';
+      } catch (e) { status.textContent = e.message; }
+    }
+    async function _setJarvisSleep(action) {
+      const status = document.getElementById('jarvis-status');
+      status.textContent = 'Invio richiesta…';
+      try {
+        await _remoteJson(`/api/${action}`, 'POST');
+        status.textContent = action === 'sleep'
+          ? 'JARVIS è in sleep.' : 'JARVIS è sveglio.';
+      } catch (e) { status.textContent = e.message; }
+    }
+    document.getElementById('jarvis-wake').addEventListener('click',
+      () => _setJarvisSleep('wake'));
+    document.getElementById('jarvis-sleep').addEventListener('click',
+      () => _setJarvisSleep('sleep'));
+
+    async function _setRemoteVolume(level) {
+      const status = document.getElementById('volume-status');
+      try {
+        const data = await _remoteJson('/api/remote/volume', 'POST',
+          { action: 'set', level: Number(level) });
+        _updateVolumeUi(data.level, data.muted);
+        status.textContent = `Volume: ${data.level}%.`;
+      } catch (e) { status.textContent = e.message; }
+    }
+    document.getElementById('volume-slider').addEventListener('input', event => {
+      const level = Number(event.target.value);
+      document.getElementById('volume-value').textContent = `${level}%`;
+      clearTimeout(_volumeTimer);
+      _volumeTimer = setTimeout(() => _setRemoteVolume(level), 250);
+    });
+    document.getElementById('mute-toggle').addEventListener('click', async () => {
+      const status = document.getElementById('volume-status');
+      const action = _remoteMuted ? 'unmute' : 'mute';
+      try {
+        const data = await _remoteJson('/api/remote/volume', 'POST', { action });
+        _updateVolumeUi(data.level, data.muted);
+        status.textContent = data.muted ? 'Audio disattivato.' : 'Audio riattivato.';
+      } catch (e) { status.textContent = e.message; }
+    });
+
+    async function _requestPowerAction(action) {
+      const label = action === 'shutdown' ? 'spegnere' : 'riavviare';
+      if (!window.confirm(`Confermi di ${label} il computer?`)) return;
+      const status = document.getElementById('power-status');
+      status.textContent = 'Invio richiesta…';
+      try {
+        const data = await _remoteJson('/api/remote/power', 'POST',
+          { action, confirmed: true });
+        status.textContent = data.message;
+      } catch (e) { status.textContent = e.message; }
+    }
+    document.getElementById('shutdown-button').addEventListener('click',
+      () => _requestPowerAction('shutdown'));
+    document.getElementById('restart-button').addEventListener('click',
+      () => _requestPowerAction('restart'));
+
+    document.getElementById('inp').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
+    });
+
+    // ── Toast ─────────────────────────────────────────────────────────────────
+    let _toastTimer;
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      clearTimeout(_toastTimer);
+      _toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    // ── Real-time Voice — PCM16 WebSocket → Gemini Live ──────────────────────
+    const micBtn  = document.getElementById('mic-btn');
+    let _voiceWs  = null;
+    let _voiceClosingWs = null;
+    let _audioCtx = null;
+    let _phonePlayCtx = null;
+    let _phonePlayAt = 0;
+    let _phoneOutputRate = 24000;
+    let _micStm   = null;
+    let _audioNd  = null;
+    let _audioSink = null;
+
+    function _micIdle() {
+      micBtn.innerHTML = '🎤';
+      micBtn.title     = 'Tocca per parlare con JARVIS';
+      micBtn.setAttribute('aria-label', 'Attiva il microfono');
+      micBtn.classList.remove('recording');
+    }
+
+    function _playPhonePcm(raw) {
+      if (!_phonePlayCtx || _phonePlayCtx.state === 'closed' ||
+          !(raw instanceof ArrayBuffer) || raw.byteLength < 2) return;
+      const ctx = _phonePlayCtx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const samples = new Int16Array(raw);
+      const buffer = ctx.createBuffer(1, samples.length, _phoneOutputRate);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) channel[i] = samples[i] / 32768;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      let startAt = Math.max(_phonePlayAt, ctx.currentTime + 0.02);
+      if (startAt > ctx.currentTime + 0.8) startAt = ctx.currentTime + 0.05;
+      source.start(startAt);
+      _phonePlayAt = startAt + buffer.duration;
+    }
+
+    // Float32 PCM → resample to 16 kHz + convert to Int16
+    function _f32toPcm16(f32, srcRate) {
+      let s = f32;
+      if (srcRate !== 16000) {
+        const ratio = srcRate / 16000;
+        const len   = Math.round(f32.length / ratio);
+        s = new Float32Array(len);
+        for (let i = 0; i < len; i++)
+          s[i] = f32[Math.min(Math.round(i * ratio), f32.length - 1)];
+      }
+      const out = new Int16Array(s.length);
+      for (let i = 0; i < s.length; i++)
+        out[i] = Math.max(-32768, Math.min(32767, Math.round(s[i] * 32768)));
+      return out.buffer;
+    }
+
+    function _showVoiceSetup() {
+      if (_activePage !== 'chat-page') _stopScreenRefresh();
+      _activePage = 'chat-page';
+      _pages.forEach(page => page.classList.toggle('active', page.id === _activePage));
+      document.querySelectorAll('.tab').forEach(tab =>
+        tab.classList.toggle('active', tab.dataset.page === _activePage));
+      if (document.getElementById('voice-setup')) return; // show once
+      const origin = location.origin;
+      const card = document.createElement('div');
+      card.id = 'voice-setup';
+      card.style.cssText = [
+        'align-self:stretch', 'background:rgba(99,102,241,0.07)',
+        'border:1px solid rgba(99,102,241,0.22)', 'border-radius:14px',
+        'padding:16px 18px', 'font-size:13px', 'line-height:1.8',
+        'animation:pop 0.18s ease'
+      ].join(';');
+      card.innerHTML =
+        '<div style="font-weight:700;color:#818cf8;letter-spacing:.5px;margin-bottom:10px">🎤 Configurazione microfono (una volta)</div>' +
+        '<ol style="padding-left:18px;color:#8899aa;margin:0;display:flex;flex-direction:column;gap:4px">' +
+        '<li>Il browser richiede HTTPS per autorizzare il microfono. In alternativa, solo su una rete fidata, apri <span style="background:rgba(255,255,255,0.07);padding:1px 6px;border-radius:4px;font-family:monospace;font-size:12px">chrome://flags</span>.</li>' +
+        '<li>Cerca <strong style="color:#dde3ed">Insecure origins treated as secure</strong> e inserisci questo URL:<br><span id="flags-url" style="background:rgba(255,255,255,0.07);padding:2px 8px;border-radius:4px;font-family:monospace;font-size:11px;user-select:all;cursor:pointer">' + esc(origin) + '</span></li>' +
+        '<li>Imposta <strong style="color:#22c55e">Enabled</strong> e tocca <strong style="color:#dde3ed">Relaunch</strong>.</li>' +
+        '<li>Torna qui, tocca 🎤 e consenti l’accesso al microfono.</li>' +
+        '</ol>';
+      feed.appendChild(card);
+      feed.scrollTop = feed.scrollHeight;
+      // tap to copy
+      card.querySelector('#flags-url').addEventListener('click', () => {
+        navigator.clipboard?.writeText(origin).then(() => toast('URL copied!')).catch(() => {});
+      });
+    }
+
+    async function doMic() {
+      if (_voiceWs) { _stopVoice(); return; }
+      if (_voiceClosingWs) return;
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        _showVoiceSetup();
+        return;
+      }
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        });
+      } catch (e) {
+        sys(e.name === 'NotAllowedError'
+          ? 'Microphone denied — tap the address bar lock and allow microphone.'
+          : 'Mic error: ' + e.message);
+        return;
+      }
+
+      // 16 kHz context (fall back to native rate — _f32toPcm16 resamples)
+      let ctx;
+      try { ctx = new AudioContext({ sampleRate: 16000 }); }
+      catch (_) { ctx = new AudioContext(); }
+      if (ctx.state === 'suspended') await ctx.resume();
+      const playCtx = ctx;
+
+      const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(
+        `${wsProto}://${location.host}/ws/phone-audio?token=${encodeURIComponent(_authToken)}`
+      );
+      ws.binaryType = 'arraybuffer';
+      ws.onmessage = event => {
+        if (typeof event.data === 'string') {
+          try {
+            const message = JSON.parse(event.data);
+            if (message.type === 'audio_config' &&
+                Number.isFinite(message.output_sample_rate))
+              _phoneOutputRate = message.output_sample_rate;
+          } catch {}
+          return;
+        }
+        _playPhonePcm(event.data);
+      };
+
+      ws.onopen = async () => {
+        if (_voiceWs !== ws) return;
+        const rate = ctx.sampleRate;
+        const src  = ctx.createMediaStreamSource(stream);
+        const sink = ctx.createGain();
+        sink.gain.value = 0;
+        sink.connect(ctx.destination);
+
+        // AudioWorklet (modern) — runs in dedicated audio thread
+        const wCode = `class J extends AudioWorkletProcessor{process(i){const c=i[0]?.[0];if(c)this.port.postMessage(c.slice());return true;}}registerProcessor('j',J);`;
+        try {
+          const burl = URL.createObjectURL(new Blob([wCode], { type: 'application/javascript' }));
+          await ctx.audioWorklet.addModule(burl);
+          URL.revokeObjectURL(burl);
+          const nd = new AudioWorkletNode(ctx, 'j');
+          // Buffer to 1024 samples (64 ms at 16 kHz) before sending —
+          // matches PC mic chunk size, prevents queue flooding on the server.
+          let _pbuf = [], _plen = 0;
+          nd.port.onmessage = e => {
+            const chunk = new Int16Array(_f32toPcm16(e.data, rate));
+            _pbuf.push(chunk); _plen += chunk.length;
+            if (_plen >= 1024) {
+              const out = new Int16Array(_plen); let off = 0;
+              for (const c of _pbuf) { out.set(c, off); off += c.length; }
+              if (ws.readyState === 1) ws.send(out.buffer);
+              _pbuf = []; _plen = 0;
+            }
+          };
+          src.connect(nd);
+          nd.connect(sink);
+          _audioNd = nd;
+        } catch (_) {
+          // ScriptProcessor fallback (deprecated, still works everywhere)
+          const sp = ctx.createScriptProcessor(4096, 1, 1);
+          sp.onaudioprocess = e => {
+            if (ws.readyState === 1) ws.send(_f32toPcm16(e.inputBuffer.getChannelData(0), rate));
+          };
+          src.connect(sp); sp.connect(sink);
+          _audioNd = sp;
+        }
+        _audioSink = sink;
+
+        micBtn.innerHTML = '⏹';
+        micBtn.title     = 'Tocca per fermare il microfono';
+        micBtn.setAttribute('aria-label', 'Disattiva il microfono');
+        micBtn.classList.add('recording');
+        sys('Microfono remoto attivo — dì «Hey Jarvis» per parlare.');
+        toast('Dì «Hey Jarvis» per iniziare');
+      };
+
+      ws.onclose = event => {
+        if (_voiceClosingWs === ws) _voiceClosingWs = null;
+        if (_voiceWs === ws) {
+          sys(event.code === 1013
+            ? 'Il microfono è già attivo in un’altra scheda.'
+            : event.code === 4001
+              ? 'Sessione remota scaduta: accedi di nuovo.'
+              : 'Connessione voce terminata.');
+          _stopVoice();
+        }
+      };
+      ws.onerror = () => {
+        if (_voiceWs === ws) {
+          sys('Connessione voce non riuscita.');
+          _stopVoice();
+        }
+      };
+
+      _voiceWs  = ws;
+      _audioCtx = ctx;
+      _phonePlayCtx = playCtx;
+      _phonePlayAt = 0;
+      _micStm   = stream;
+    }
+
+    function _stopVoice() {
+      if (_audioNd)  { try { _audioNd.disconnect(); }  catch (_) {}; _audioNd  = null; }
+      if (_audioSink) { try { _audioSink.disconnect(); } catch (_) {}; _audioSink = null; }
+      _phonePlayCtx = null;
+      if (_audioCtx) { try { _audioCtx.close(); }      catch (_) {}; _audioCtx = null; }
+      if (_micStm)   { _micStm.getTracks().forEach(t => t.stop()); _micStm = null; }
+      if (_voiceWs)  {
+        const w = _voiceWs; _voiceWs = null;
+        if (w.readyState < 2) {
+          _voiceClosingWs = w;
+          w.close();
+        }
+      }
+      _micIdle();
+    }
+  </script>
+</body>
+</html>

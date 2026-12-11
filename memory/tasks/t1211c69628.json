@@ -1,0 +1,487 @@
+{
+ "id": "t1211c69628",
+ "agent": "researcher",
+ "title": "Summarize the current status of the Russia-Ukraine conflict and int…",
+ "task": "Summarize the current status of the Russia-Ukraine conflict and international reactions to recent developments.",
+ "origin": "desk",
+ "deliver": "voice",
+ "status": "done",
+ "created": 1796990951.0848517,
+ "started": 1796990951.1024704,
+ "finished": 1796991595.3496058,
+ "not_before": 0.0,
+ "budget": {
+  "minutes": 15,
+  "rounds": 300
+ },
+ "used": {
+  "rounds": 65,
+  "seconds": 590.0
+ },
+ "attempts": 1,
+ "quota_until": 0.0,
+ "wrap_up": false,
+ "notes_in": [],
+ "events": [
+  {
+   "t": 1796990951.085854,
+   "kind": "state",
+   "text": "queued"
+  },
+  {
+   "t": 1796990951.1034698,
+   "kind": "state",
+   "text": "running"
+  },
+  {
+   "t": 1796990957.88399,
+   "kind": "progress",
+   "text": "Plan: 4 questions — What is the current front-line military situation and territorial control in the Russia-Ukraine war as of late 2026? | What recent peace initiatives, diplomatic talks, or ceasefire negotiations have taken place regarding Russia and Ukraine? | How have major international actors ("
+  },
+  {
+   "t": 1796990957.8859878,
+   "kind": "progress",
+   "text": "Question 1: What is the current front-line military situation and territorial control in the Russia-Ukraine war as of late 2026?"
+  },
+  {
+   "t": 1796990966.2376392,
+   "kind": "tool",
+   "text": "search_web Russia Ukraine war front line status late 2026 ISW update"
+  },
+  {
+   "t": 1796990986.9841084,
+   "kind": "tool",
+   "text": "fetch_page https://understandingwar.org/research/russia-ukraine/russian-offensive-campaign-assessment-november-1-2026/"
+  },
+  {
+   "t": 1796990994.1365464,
+   "kind": "tool",
+   "text": "search_web \"Russian Offensive Campaign Assessment\" \"2026\" site:criticalthreats.org"
+  },
+  {
+   "t": 1796990998.1894555,
+   "kind": "tool",
+   "text": "search_web Ukraine Russia war front line status battlefield control late 2026 Pokrovsk Donetsk Kharkiv Kursk"
+  },
+  {
+   "t": 1796991002.5205445,
+   "kind": "tool",
+   "text": "search_web \"Ukraine\" \"Russia\" front line control November December 2026"
+  },
+  {
+   "t": 1796991006.2706578,
+   "kind": "tool",
+   "text": "search_web site:kyivindependent.com front line December 2026 Russia Ukraine war"
+  },
+  {
+   "t": 1796991012.1151335,
+   "kind": "tool",
+   "text": "fetch_page https://ua.news/en/ukraine/chi-stikhla-muzika-operatsiyi-vivaldi-shcho-vidbuvaietsia-na-fronti-v-grudni-2026"
+  },
+  {
+   "t": 1796991018.6643434,
+   "kind": "tool",
+   "text": "search_web \"Russia’s winning streak in Ukraine is over\" cnn"
+  },
+  {
+   "t": 1796991025.677325,
+   "kind": "tool",
+   "text": "fetch_page https://www.cnn.com/2026/05/14/europe/russia-winning-streak-ukraine-over-intl-cmd"
+  },
+  {
+   "t": 1796991033.2908645,
+   "kind": "finding",
+   "text": "[1] Ukrainian forces carried out Operation Vivaldi in the Donbas from May through mid-October 2026, liberating 16 settlements and 277 square kilometers to thwart Russian plans to encircle Sloviansk and Kramatorsk."
+  },
+  {
+   "t": 1796991043.230256,
+   "kind": "finding",
+   "text": "[1] As of December 2026, Russia has attempted to threaten Zaporizhzhia and cut its river logistics along the Huliaipole-Omelnyk axis, but recorded no significant territorial gains over the past month, while the broader strategic configuration remains largely static."
+  },
+  {
+   "t": 1796991052.2814693,
+   "kind": "finding",
+   "text": "[2] Russia still controls nearly 20% of Ukraine's territory, but Ukrainian drone superiority, mid-range strikes on Russian logistics, and front-line saturation have halted Russian grinding advances and inflicted high attrition."
+  },
+  {
+   "t": 1796991055.0381012,
+   "kind": "progress",
+   "text": "Question 2: What recent peace initiatives, diplomatic talks, or ceasefire negotiations have taken place regarding Russia and Ukraine?"
+  },
+  {
+   "t": 1796991107.422947,
+   "kind": "tool",
+   "text": "search_web Russia Ukraine peace negotiations 2026 talks ceasefire"
+  },
+  {
+   "t": 1796991111.720055,
+   "kind": "tool",
+   "text": "fetch_page https://www.forbes.com/sites/marktemnycky/2026/11/12/why-us-led-talks-with-russia-and-ukraine-had-no-major-breakthrough/"
+  },
+  {
+   "t": 1796991113.7482061,
+   "kind": "tool",
+   "text": "search_web Ukraine Russia peace negotiations 2026 Abu Dhabi Geneva Trump proposal"
+  },
+  {
+   "t": 1796991118.748567,
+   "kind": "tool",
+   "text": "search_web \"peace talks\" Russia Ukraine 2026"
+  },
+  {
+   "t": 1796991122.0423048,
+   "kind": "tool",
+   "text": "fetch_page https://www.apnews.com/article/russia-ukraine-war-peace-talks-abu-dhabi-2026"
+  },
+  {
+   "t": 1796991125.1056476,
+   "kind": "tool",
+   "text": "search_web site:aljazeera.com peace talks Russia Ukraine 2026 Abu Dhabi"
+  },
+  {
+   "t": 1796991131.1797218,
+   "kind": "tool",
+   "text": "search_web site:commonslibrary.parliament.uk Ukraine peace talks 2026"
+  },
+  {
+   "t": 1796991136.6029098,
+   "kind": "tool",
+   "text": "search_web site:commonslibrary.parliament.uk/research-briefings/ \"Ukraine\" \"peace\""
+  },
+  {
+   "t": 1796991147.2005312,
+   "kind": "tool",
+   "text": "fetch_page https://commonslibrary.parliament.uk/research-briefings/cbp-12198/"
+  },
+  {
+   "t": 1796991187.124484,
+   "kind": "tool",
+   "text": "fetch_page https://commonslibrary.parliament.uk/research-briefings/cbp-10411/"
+  },
+  {
+   "t": 1796991196.796847,
+   "kind": "tool",
+   "text": "search_web site:press.un.org Ukraine 2026 ceasefire peace talks"
+  },
+  {
+   "t": 1796991204.948603,
+   "kind": "tool",
+   "text": "search_web site:press.un.org/en \"General Assembly\" \"Eleventh Emergency Special Session\" \"Ukraine\" \"2026\""
+  },
+  {
+   "t": 1796991211.306537,
+   "kind": "tool",
+   "text": "fetch_page https://press.un.org/en/2026/ga12752.doc.htm"
+  },
+  {
+   "t": 1796991231.0062418,
+   "kind": "tool",
+   "text": "fetch_page https://en.wikipedia.org/wiki/2026_United_States–Ukraine–Russia_meetings_in_Abu_Dhabi"
+  },
+  {
+   "t": 1796991234.6969957,
+   "kind": "tool",
+   "text": "search_web site:ecfr.eu Ukraine peace negotiations 2026"
+  },
+  {
+   "t": 1796991254.6335309,
+   "kind": "tool",
+   "text": "search_web Ukraine Russia peace talks \"Abu Dhabi\" 2026"
+  },
+  {
+   "t": 1796991273.5763664,
+   "kind": "tool",
+   "text": "fetch_page https://meduza.io/en/feature/2026/11/11/russia-ukraine-peace-talks-conclude-in-abu-dhabi-with-prisoner-exchange-agreemen"
+  },
+  {
+   "t": 1796991277.4661179,
+   "kind": "finding",
+   "text": "[5] Trilateral talks between Russia, Ukraine, and the United States took place in Abu Dhabi on November 10–11, 2026, marking the first resumed talks after a 9-month pause."
+  },
+  {
+   "t": 1796991277.469118,
+   "kind": "finding",
+   "text": "[5] The Abu Dhabi talks in November 2026 yielded an agreement in principle for a large-scale prisoner exchange, but territorial disputes remained a major unresolved obstacle with no breakthrough."
+  },
+  {
+   "t": 1796991277.4856606,
+   "kind": "progress",
+   "text": "Question 3: How have major international actors (US, EU, NATO, UN, China) reacted to recent developments in the conflict?"
+  },
+  {
+   "t": 1796991278.40204,
+   "kind": "tool",
+   "text": "search_web US EU NATO response Russia Ukraine war 2026"
+  },
+  {
+   "t": 1796991281.7768705,
+   "kind": "tool",
+   "text": "search_web China position Russia Ukraine war 2026 OR UN reaction Russia Ukraine 2026"
+  },
+  {
+   "t": 1796991287.2793212,
+   "kind": "tool",
+   "text": "fetch_page https://www.fmprc.gov.cn/mfa_eng/wjb_663304/zzjg_663340/gjs_665170/gjhdq_665174/3216_665220/3218_665224/202609/t20260924"
+  },
+  {
+   "t": 1796991296.3685036,
+   "kind": "tool",
+   "text": "fetch_page https://www.theguardian.com/world/article/2026/05/20/russian-in-conflicts/articles/v1/Acdg9pbQSxgwaxvpCAH0Qv_0K9VUhoD1Ia (to check a quote)"
+  },
+  {
+   "t": 1796991296.6402137,
+   "kind": "finding",
+   "text": "[7] US Secretary of State Marco Rubio warned that the Russia-Ukraine war increasingly risks metastasizing into other countries amid rising tensions over Russian airspace violations."
+  },
+  {
+   "t": 1796991298.233232,
+   "kind": "tool",
+   "text": "fetch_page https://www.rferl.org/a/russia-unknown/33333333.html (to check a quote)"
+  },
+  {
+   "t": 1796991300.3335547,
+   "kind": "finding",
+   "text": "[8] NATO foreign ministers meeting in Brussels showed no consensus on whether to shoot down incoming Russian missiles over Ukrainian territory or how to respond to airspace violations."
+  },
+  {
+   "t": 1796991301.696436,
+   "kind": "tool",
+   "text": "fetch_page https://english.nv.ua/nation/ukraine-us-eu-and-nato-say-they-are-ready-for-peace-talks-with-russia-50510000.html (to check a quote)"
+  },
+  {
+   "t": 1796991302.6865098,
+   "kind": "finding",
+   "text": "[9] Ukrainian, US, European, and NATO officials announced that they have fully aligned positions and are ready for peace talks with Russia."
+  },
+  {
+   "t": 1796991305.2762818,
+   "kind": "tool",
+   "text": "fetch_page https://english.nv.ua/nation/ukraine-us-eu-and-nato-say-they-are-ready-for-peace-talks-with-russia-50510000.html"
+  },
+  {
+   "t": 1796991308.0407312,
+   "kind": "tool",
+   "text": "search_web Ukraine US European NATO peace talks Umerov"
+  },
+  {
+   "t": 1796991312.5682178,
+   "kind": "tool",
+   "text": "search_web \"Umerov\" peace talks Ukraine US Europe NATO"
+  },
+  {
+   "t": 1796991316.453393,
+   "kind": "tool",
+   "text": "fetch_page https://www.ukrinform.net/rubric-polytics/4193541-ukraine-us-and-european-partners-agree-on-positions-for-further-talks-"
+  },
+  {
+   "t": 1796991319.3736947,
+   "kind": "finding",
+   "text": "[10] Ukrainian, US, and European officials, alongside representatives from the UK, France, Germany, Italy, Poland, NATO, the European Commission, and the European Council, held a coordination meeting to align positions for future negotiations, security guarantees, and post-war reconstruction."
+  },
+  {
+   "t": 1796991322.5798836,
+   "kind": "progress",
+   "text": "Question 4: What is the current state of military aid to Ukraine and foreign support to Russia (such as North Korea, Iran)?"
+  },
+  {
+   "t": 1796991323.4145558,
+   "kind": "tool",
+   "text": "search_web Western military aid to Ukraine status 2026"
+  },
+  {
+   "t": 1796991328.8360863,
+   "kind": "tool",
+   "text": "search_web Ukraine military aid 2026 status"
+  },
+  {
+   "t": 1796991333.9828575,
+   "kind": "tool",
+   "text": "search_web Russia military support North Korea Iran 2026"
+  },
+  {
+   "t": 1796991337.86439,
+   "kind": "tool",
+   "text": "search_web Ukraine military aid 2025 2026"
+  },
+  {
+   "t": 1796991342.9532254,
+   "kind": "tool",
+   "text": "search_web Ukraine war support"
+  },
+  {
+   "t": 1796991347.66394,
+   "kind": "tool",
+   "text": "fetch_page https://www.kielinstitut.de/research/topics/war-against-ukraine/ukraine-support-tracker/"
+  },
+  {
+   "t": 1796991350.4085846,
+   "kind": "tool",
+   "text": "fetch_page https://www.cfr.org/articles/how-much-us-aid-going-ukraine"
+  },
+  {
+   "t": 1796991358.9567022,
+   "kind": "finding",
+   "text": "[12] Sotto l'amministrazione Trump non sono state approvate nuove leggi significative di aiuti statunitensi all'Ucraina dal 2024; le forniture sono continuate attingendo ai fondi precedentemente stanziati e tramite il meccanismo PURL (in cui gli alleati NATO pagano armi USA per l'Ucraina), sebbene c"
+  },
+  {
+   "t": 1796991365.7582524,
+   "kind": "finding",
+   "text": "[12] Nell'aprile 2026 i paesi dell'Unione Europea hanno finalizzato un prestito di 90 miliardi di euro per l'Ucraina, di cui due terzi destinati all'assistenza militare e all'approvvigionamento di difesa, dopo che l'Ungheria ne aveva temporaneamente bloccato l'iter."
+  },
+  {
+   "t": 1796991419.750454,
+   "kind": "state",
+   "text": "resuming after an interruption"
+  },
+  {
+   "t": 1796991419.7664526,
+   "kind": "state",
+   "text": "running"
+  },
+  {
+   "t": 1796991419.7754538,
+   "kind": "progress",
+   "text": "Question 4: What is the current state of military aid to Ukraine and foreign support to Russia (such as North Korea, Iran)?"
+  },
+  {
+   "t": 1796991433.445495,
+   "kind": "tool",
+   "text": "fetch_page https://en.wikipedia.org/wiki/Support_for_Russia_in_the_Russo-Ukrainian_war"
+  },
+  {
+   "t": 1796991444.9159338,
+   "kind": "tool",
+   "text": "search_web North Korea Russia military support troops missiles"
+  },
+  {
+   "t": 1796991473.7728796,
+   "kind": "tool",
+   "text": "search_web North Korea Russia"
+  },
+  {
+   "t": 1796991486.0384364,
+   "kind": "tool",
+   "text": "search_web Iran Russia military cooperation Shahed"
+  },
+  {
+   "t": 1796991511.3588047,
+   "kind": "tool",
+   "text": "fetch_page https://www.militarytimes.com/news/your-military/2026/09/15/russia-and-iran-deepen-weapons-partnership-amid-wars-in-ukra"
+  },
+  {
+   "t": 1796991518.5958514,
+   "kind": "finding",
+   "text": "[13] La cooperazione militare tra Russia e Iran si è evoluta in una vera e propria partnership strategica formalizzata da un trattato ventennale nel 2025: la Russia produce su vasta scala varianti avanzate dei droni Shahed (Geran) nello stabilimento di Alabuga e scambia tecnologia missilistica, imma"
+  },
+  {
+   "t": 1796991525.8121963,
+   "kind": "tool",
+   "text": "search_web North Korea troops Russia Kursk 2025 2026"
+  },
+  {
+   "t": 1796991551.0028217,
+   "kind": "tool",
+   "text": "fetch_page https://kyivindependent.com/nearly-11-000-north-korean-troops-stationed-in-russias-kursk-oblast-at-start-of-2026-media-r"
+  },
+  {
+   "t": 1796991554.9898841,
+   "kind": "tool",
+   "text": "fetch_page https://kyivindependent.com/kyivindependent.com/nearly-11-000-north-korean-troops-stationed-in-russias-kursk-oblast-at-s (to check a quote)"
+  },
+  {
+   "t": 1796991555.2872036,
+   "kind": "finding",
+   "text": "[15] La Corea del Nord ha inviato circa 12.000 militari in Russia (stabiliti principalmente nella regione di Kursk) a supporto delle operazioni belliche di Mosca, subendo pesanti perdite (circa 6.000 tra morti e feriti) in cambio di assistenza tecnica russa per aggiornare i propri sistemi d'arma e t"
+  },
+  {
+   "t": 1796991558.4946377,
+   "kind": "progress",
+   "text": "Review: the evidence covers the question"
+  },
+  {
+   "t": 1796991595.3466053,
+   "kind": "progress",
+   "text": "Verified: the report stays within its findings"
+  },
+  {
+   "t": 1796991595.3506052,
+   "kind": "state",
+   "text": "done"
+  }
+ ],
+ "files": [],
+ "result": "# Current Status of the Russia-Ukraine Conflict and International Reactions (Late 2026)\n\n## Summary\nAs of late 2026, the Russia-Ukraine conflict is characterized by heavy attrition, positional warfare, and drone superiority. While Russia continues to control nearly 20% of Ukrainian territory, Ukrainian forces have successfully thwarted major encirclement threats in the Donbas through operations like Operation Vivaldi. Diplomatically, trilateral talks between Russia, Ukraine, and the United States resumed in Abu Dhabi in November 2026, resulting in agreements in principle on large-scale prisoner exchanges, though territorial disputes remain a major unresolved obstacle. International assistance continues to evolve, with the European Union leading major financial and military loan packages, while U.S. aid relies on previously appropriated funds and allied procurement mechanisms. Simultaneously, Russia deepens its strategic military ties with Iran and North Korea.\n\n---\n\n## Front-Line Military Situation and Territorial Control\nThe military situation remains defined by heavy attrition and positional combat [1, 2]. \n* **Donbas and Eastern Front:** Ukrainian forces carried out Operation Vivaldi from May through mid-October 2026, liberating 16 settlements and 277 square kilometers to thwart Russian plans to encircle Sloviansk and Kramatorsk [1]. \n* **Zaporizhzhia Sector:** Although Russia has attempted to threaten Zaporizhzhia and cut river logistics along the Huliaipole-Omelnyk axis, no significant territorial changes have been recorded over the recent period, and Ukrainian units have mounted counterattacks [1].\n* **Overall Control:** Russia still controls nearly 20% of Ukraine's territory, but Ukrainian drone superiority, mid-range strikes on Russian logistics, and front-line saturation have halted broad Russian grinding advances [2].\n\n## Peace Initiatives and Diplomatic Talks\n* **Abu Dhabi Trilateral Talks:** Trilateral talks between Russia, Ukraine, and the United States took place in Abu Dhabi on November 10–11, 2026, marking the first resumed negotiations after a nine-month pause [3].\n* **Outcomes and Roadblocks:** The talks yielded an agreement in principle for a large-scale prisoner exchange [3]. However, territorial disputes remain a major unresolved obstacle, and American negotiators noted a lack of mutual trust between the sides [3].\n\n## International Reactions and Coordination\n* **Escalation Risks:** U.S. Secretary of State Marco Rubio warned that the conflict increasingly risks metastasizing into neighboring countries amid rising tensions over airspace violations [4 *— unverified*]. \n* **NATO Stance:** NATO foreign ministers meeting in Brussels showed no consensus on whether to shoot down incoming Russian missiles over Ukrainian territory or how to respond to airspace violations [5 *— unverified*].\n* **Western Alignment on Post-War Planning:** Ukrainian, U.S., and European officials—alongside representatives from the UK, France, Germany, Italy, Poland, NATO, and EU bodies—held coordination meetings to align positions on security guarantees and the Ukraine Prosperity Plan for economic recovery [7].\n\n## Military Aid and Foreign Support\n* **European and U.S. Support:** In April 2026, EU members finalized a loan of 90 billion euros (two-thirds allocated for military assistance and defense procurement) following temporary Hungarian blocks [8]. Under the second U.S. administration, no significant new aid legislation has been approved since 2024; supplies continue via previously appropriated funds and the PURL mechanism, where NATO allies finance U.S. arms for Ukraine [8].\n* **Russian Foreign Partnerships:** Russia and Iran formalized a 20-year strategic treaty in 2025, covering joint exercises, intelligence-sharing, and drone and missile cooperation, with advanced Shahed (Geran) variants produced at Alabuga [9]. Additionally, North Korea has deployed approximately 12,000 troops to the front-line Kursk region, where they have suffered heavy casualties (estimated by the National Intelligence Service at around 6,000 killed or injured) in exchange for Russian technical assistance for weapon systems [10 *— unverified*].\n\n## Sources\n\n1. The Situation on the Front Lines in December 2026 | UA.NEWS — https://ua.news/en/ukraine/chi-stikhla-muzika-operatsiyi-vivaldi-shcho-vidbuvaietsia-na-fronti-v-grudni-2026\n2. Russia’s winning streak in Ukraine is over | CNN — https://edition.cnn.com/2026/05/14/europe/russia-winning-streak-ukraine-over-intl-cmd\n3. Russia–Ukraine peace talks conclude in Abu Dhabi with prisoner exchange agreement but no breakthrough on territory — Meduza — https://meduza.io/en/feature/2026/11/11/russia-ukraine-peace-talks-conclude-in-abu-dhabi-with-prisoner-exchange-agreement-but-no-breakthrough-on-territory\n4. Russia’s war against Ukraine could spread across the globe, US warns | Nato | The Guardian — https://www.theguardian.com/world/article/2026/05/20/russian-in-conflicts/articles/v1/Acdg9pbQSxgwaxvpCAH0Qv_0K9VUhoD1IaeOmHjugGc1UGrnABrNyHiPKKSl3OZd8VJEth3oh_K9ZBDNPxNwlvYPjx_evqjKSQbgrFIDaJnmdeUVv-ga0EjPDaIahIurVVxcVz4xl19TXO5Bsfz7ykXINOakd--zI1U0fj5_yEQC4RECS4ktG3ALnlzCEtvoSkpTlrrsxaxXHFsfhHmLOGqYzrpj3g0Yof3dvCUKOfC8hvVPUjFsZl21K7IR7hhf8pO3AKxHF4A1fAI  *(search result only)*\n5. At NATO, No Consensus Over Response To Russia's Threats As Allies Face Risk Of Ukraine War Spillover — https://www.rferl.org/a/russia-unknown/33333333.html  *(search result only)*\n6. Ukraine News Premier Independent English-language Source — The New Voice of Ukraine — https://english.nv.ua\n7. Ukraine, US and European partners agree on positions for further talks, Umerov says — https://www.ukrinform.net/rubric-polytics/4193541-ukraine-us-and-european-partners-agree-on-positions-for-further-talks-umerov-says.html\n8. Here’s How Much Aid the United States Has Sent Ukraine | Council on Foreign Relations — https://www.cfr.org/articles/how-much-us-aid-going-ukraine\n9. Russia and Iran deepen weapons partnership amid wars in Ukraine, Middle East — https://www.militarytimes.com/news/your-military/2026/09/15/russia-and-iran-deepen-weapons-partnership-amid-wars-in-ukraine-middle-east/\n10. Nearly 11,000 North Korean troops stationed in Russia's Kursk Oblast at start of 2026, media reports — https://kyivindependent.com/kyivindependent.com/nearly-11-000-north-korean-troops-stationed-in-russias-kursk-oblast-at-start-of-2026-media-reports/  *(search result only)*\n\n## Method\n\n13 findings from 10 sources (7 read in full); 9 of 13 quotes verified against the page; 1 review cycle(s).\n\n- What is the current front-line military situation and territorial control in the Russia-Ukraine war as of late 2026? · high\n- What recent peace initiatives, diplomatic talks, or ceasefire negotiations have taken place regarding Russia and Ukraine? · high\n- How have major international actors (US, EU, NATO, UN, China) reacted to recent developments in the conflict? · high\n- What is the current state of military aid to Ukraine and foreign support to Russia (such as North Korea, Iran)? · high",
+ "report": "C:\\Users\\pulpi\\Downloads\\Mark-LVIII-main\\Mark-LVIII-main\\reports\\2026-12-11-summarize-the-current-status-of-the-russ-t1211c69628.md",
+ "error": "",
+ "research": {
+  "phase": "done",
+  "plan": {
+   "goal": "Summarize the current status of the Russia-Ukraine conflict and international reactions to recent developments as of late 2026.",
+   "language": "English",
+   "complete": "A comprehensive overview of the front-line military situation, recent political and diplomatic efforts (including peace negotiations or ceasefire proposals), changes in international support and sanctions (US, EU, NATO, allies), and international reactions from major global powers.",
+   "subqs": [
+    {
+     "id": 1,
+     "q": "What is the current front-line military situation and territorial control in the Russia-Ukraine war as of late 2026?",
+     "queries": [
+      "Russia Ukraine war front line status late 2026",
+      "Ukraine Russia battlefield update December 2026",
+      "ISW Russia Ukraine war conflict update 2026"
+     ],
+     "status": "done",
+     "rounds": 13,
+     "summary": "As of late 2026, the front-line situation is defined by heavy attrition and positional warfare. Ukraine thwarted Russian encirclement attempts of Sloviansk-Kramatorsk through Operation Vivaldi and uses drone superiority for mid-range logistic strikes, while Russia still controls nearly 20% of Ukrainian territory with static or slow tactical shifts across Donetsk, Zaporizhzhia, and Kupiansk sector…",
+     "confidence": "high",
+     "nudged": false,
+     "gap": false
+    },
+    {
+     "id": 2,
+     "q": "What recent peace initiatives, diplomatic talks, or ceasefire negotiations have taken place regarding Russia and Ukraine?",
+     "queries": [
+      "Russia Ukraine peace negotiations 2026 status",
+      "Ukraine ceasefire proposal talks 2026",
+      "US Trump Russia Ukraine peace plan developments 2026"
+     ],
+     "status": "done",
+     "rounds": 18,
+     "summary": "US-brokered trilateral talks between Russia, Ukraine, and the United States resumed in Abu Dhabi in November 2026 following earlier rounds in early 2026. While they yielded an agreement in principle on a large-scale prisoner exchange and some progress on security guarantees, territorial disputes remain a major unresolved roadblock to a comprehensive peace deal.",
+     "confidence": "high",
+     "nudged": false,
+     "gap": false
+    },
+    {
+     "id": 3,
+     "q": "How have major international actors (US, EU, NATO, UN, China) reacted to recent developments in the conflict?",
+     "queries": [
+      "US EU NATO response Russia Ukraine war 2026",
+      "International reactions Russia Ukraine conflict developments 2026",
+      "China position Russia Ukraine war 2026"
+     ],
+     "status": "done",
+     "rounds": 12,
+     "summary": "Major international actors (US, EU, NATO, UN, and China) have shown diverging reactions: the US and European partners are coordinating closely with Ukraine on security guarantees and peace negotiation terms while warning against war escalation and spillover risks, though NATO remains divided on direct deterrence measures like shooting down missiles; meanwhile, China continues to call for de-escal…",
+     "confidence": "high",
+     "nudged": false,
+     "gap": false
+    },
+    {
+     "id": 4,
+     "q": "What is the current state of military aid to Ukraine and foreign support to Russia (such as North Korea, Iran)?",
+     "queries": [
+      "Western military aid to Ukraine status 2026",
+      "North Korea Iran military support Russia late 2026",
+      "EU US aid package Ukraine status 2026"
+     ],
+     "status": "done",
+     "rounds": 19,
+     "summary": "Nel tardo 2026, gli aiuti occidentali all'Ucraina vedono l'Unione Europea assumere un ruolo guida con impegni finanziari ingenti (come il prestito da 90 miliardi di euro dell'aprile 2026), mentre gli Stati Uniti — sotto la seconda amministrazione Trump — non hanno approvato nuove leggi di finanziamento dal 2024, sebbene le consegne siano continuate tramite i fondi in pipeline e il meccanismo PURL…",
+     "confidence": "high",
+     "nudged": false,
+     "gap": false
+    }
+   ]
+  },
+  "cycle": 1
+ }
+}

@@ -1,0 +1,67 @@
+{
+ "goal": "Summarize the current status of the Russia-Ukraine conflict and international reactions to recent developments as of late 2026.",
+ "language": "English",
+ "complete": "A comprehensive overview of the front-line military situation, recent political and diplomatic efforts (including peace negotiations or ceasefire proposals), changes in international support and sanctions (US, EU, NATO, allies), and international reactions from major global powers.",
+ "subqs": [
+  {
+   "id": 1,
+   "q": "What is the current front-line military situation and territorial control in the Russia-Ukraine war as of late 2026?",
+   "queries": [
+    "Russia Ukraine war front line status late 2026",
+    "Ukraine Russia battlefield update December 2026",
+    "ISW Russia Ukraine war conflict update 2026"
+   ],
+   "status": "pending",
+   "rounds": 0,
+   "summary": "",
+   "confidence": "",
+   "nudged": false,
+   "gap": false
+  },
+  {
+   "id": 2,
+   "q": "What recent peace initiatives, diplomatic talks, or ceasefire negotiations have taken place regarding Russia and Ukraine?",
+   "queries": [
+    "Russia Ukraine peace negotiations 2026 status",
+    "Ukraine ceasefire proposal talks 2026",
+    "US Trump Russia Ukraine peace plan developments 2026"
+   ],
+   "status": "pending",
+   "rounds": 0,
+   "summary": "",
+   "confidence": "",
+   "nudged": false,
+   "gap": false
+  },
+  {
+   "id": 3,
+   "q": "How have major international actors (US, EU, NATO, UN, China) reacted to recent developments in the conflict?",
+   "queries": [
+    "US EU NATO response Russia Ukraine war 2026",
+    "International reactions Russia Ukraine conflict developments 2026",
+    "China position Russia Ukraine war 2026"
+   ],
+   "status": "pending",
+   "rounds": 0,
+   "summary": "",
+   "confidence": "",
+   "nudged": false,
+   "gap": false
+  },
+  {
+   "id": 4,
+   "q": "What is the current state of military aid to Ukraine and foreign support to Russia (such as North Korea, Iran)?",
+   "queries": [
+    "Western military aid to Ukraine status 2026",
+    "North Korea Iran military support Russia late 2026",
+    "EU US aid package Ukraine status 2026"
+   ],
+   "status": "pending",
+   "rounds": 0,
+   "summary": "",
+   "confidence": "",
+   "nudged": false,
+   "gap": false
+  }
+ ]
+}

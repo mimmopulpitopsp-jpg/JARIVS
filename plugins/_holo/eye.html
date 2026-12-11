@@ -1,0 +1,57 @@
+<title>God Eye</title><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#05020f;color:#cfe8ff;font:14px Bahnschrift,"DIN Alternate",sans-serif}.box{position:fixed;left:16px;top:16px;max-width:300px;padding:12px;border-left:2px solid #6a2bff;background:#12083099}</style>
+<div class="box"><b>God Eye</b><div id="info">Carico i voli…</div><div id="stats"></div><div id="iss"></div><button id="speed">Velocità tempo: 60×</button></div>
+<div class="box" id="card" style="left:auto;right:16px">Clicca un aereo per i dettagli</div>
+<script type="module">
+import {THREE,stage,glow} from './holo.js';
+const holoRemote=location.pathname.startsWith('/holo/');
+const apiUrl=holoRemote?'/holo/api/flights':'/api/flights';
+const apiHeaders=()=>holoRemote?{'X-Jarvis-Token':sessionStorage.getItem('jarvis_token')||''}:{};
+const view=stage(3.6), {g}=view, V=(lon,lat,r)=>new THREE.Vector3().setFromSphericalCoords(r,(90-lat)*Math.PI/180,(lon+90)*Math.PI/180);
+const cloud=(pts,color,size)=>{const p=new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts),new THREE.PointsMaterial({color,size,transparent:true,blending:THREE.AdditiveBlending}));g.add(p);return p};
+g.add(new THREE.Mesh(new THREE.SphereGeometry(.99,48,48),new THREE.MeshBasicMaterial({color:0x0a0430,transparent:true,opacity:.85})));
+g.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.SphereGeometry(1,36,18)),new THREE.LineBasicMaterial({color:0x3b1c9e,transparent:true,opacity:.25})));
+g.add(new THREE.Mesh(new THREE.SphereGeometry(1.09,64,64),glow(0x4b6bff,.55)));
+const img=new Image(); img.crossOrigin='anonymous';
+img.onload=()=>{const k=document.createElement('canvas');k.width=720;k.height=360;const x=k.getContext('2d');x.drawImage(img,0,0,720,360);
+  const d=x.getImageData(0,0,720,360).data,pts=[];
+  for(let y=0;y<360;y+=2)for(let i=0;i<720;i+=2)if(d[(y*720+i)*4]<80)pts.push(V(i/2-180,90-y/2,1.005));
+  cloud(pts,0x4fb8ff,.012)};
+img.src='https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img/earth-water.png';
+let planes, data, tails, sel=-1, rate=60, clock=0, prev=Date.now();
+speed.onclick=()=>{rate=rate===60?300:rate===300?1:60;clock=0;speed.textContent=`Velocità tempo: ${rate}×`};
+const {c,r}=view;
+const pos=(f,dt)=>{const [,lon,lat,alt,v,h]=f,d=v*dt/111000,a=h*Math.PI/180;
+  return V(lon+d*Math.sin(a)/Math.max(.2,Math.cos(lat*Math.PI/180)),Math.max(-89,Math.min(89,lat+d*Math.cos(a))),1.02+alt/4e5)};
+const mark=cloud([new THREE.Vector3()],0xffffff,.07), sat=cloud([new THREE.Vector3()],0xffb020,.09); mark.visible=sat.visible=false;
+const trail=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffffff})); g.add(trail);
+async function load(){
+  let d; try{const response=await fetch(apiUrl,{headers:apiHeaders()});if(!response.ok)throw Error(`HTTP ${response.status}`);d=await response.json()}
+  catch(error){info.textContent=`Dati voli non disponibili (${error.message}).`;return}
+  if(!d.live&&!d.f.length) d={live:false,at:Date.now()/1000,f:Array.from({length:900},(_,i)=>['SIM'+i,Math.random()*360-180,Math.random()*110-45,10000,230,Math.random()*360,'simulato'])};
+  if(data&&d.at===data.at&&d.live===data.live)return;
+  data=d; sel=-1; mark.visible=false; trail.visible=false;
+  if(planes){g.remove(planes);planes.geometry.dispose()}
+  planes=cloud(d.f.map(f=>pos(f,0)),0x3dffb0,.016); planes.frustumCulled=false;
+  if(tails){g.remove(tails);tails.geometry.dispose()}
+  tails=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(d.f.flatMap(f=>[pos(f,-500),pos(f,0)])),new THREE.LineBasicMaterial({color:0x3dffb0,transparent:true,opacity:.45}));
+  tails.frustumCulled=false;g.add(tails);clock=0;
+  info.textContent=d.live?`Dati OpenSky, nuovi ogni ${d.every/60} min. Il movimento intermedio è stimato.`:'Dati SIMULATI o non aggiornati: OpenSky non risponde.';
+  stats.innerText=d.stats?'\n'+Object.entries(d.stats).map(([k,v])=>k+': '+v).join('\n')+'\n\nPaesi di registrazione\n'+d.top.map(([k,v])=>'▮'.repeat(Math.ceil(v/d.top[0][1]*10))+' '+k+' '+v).join('\n'):'';
+}
+function move(){
+  if(!planes)return; const now=Date.now(); clock+=(now-prev)/1000*rate; prev=now;
+  // a velocità accelerata l'animazione ricomincia dopo un'ora di volo simulata
+  const dt=rate===1?now/1000-data.at:clock%3600, at=planes.geometry.attributes.position, tl=tails.geometry.attributes.position;
+  data.f.forEach((f,i)=>{const q=pos(f,dt-500);tl.setXYZ(i*2,q.x,q.y,q.z);const p=pos(f,dt);tl.setXYZ(i*2+1,p.x,p.y,p.z)}); tl.needsUpdate=true;
+  data.f.forEach((f,i)=>{const p=pos(f,dt);at.setXYZ(i,p.x,p.y,p.z)}); at.needsUpdate=true; planes.geometry.boundingSphere=null;
+  if(sel>=0){const f=data.f[sel];mark.position.copy(pos(f,dt));trail.geometry.setFromPoints(Array.from({length:30},(_,i)=>pos(f,dt+i*60)))}
+}
+r.domElement.addEventListener('click',e=>{if(!planes)return;const ray=new THREE.Raycaster();ray.params.Points.threshold=.015;
+  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),c);
+  const hit=ray.intersectObject(planes).find(h=>h.distance<c.position.length()); if(!hit)return;
+  sel=hit.index; mark.visible=trail.visible=true; const f=data.f[sel];
+  card.innerText=`${f[0]||'Senza sigla'}\n${f[6]}\nQuota ${Math.round(f[3])} m\nVelocità ${Math.round(f[4]*3.6)} km/h\nRotta ${Math.round(f[5])}°\nLinea: prossimi 30 min stimati`;move()});
+async function station(){try{const s=await (await fetch('https://api.wheretheiss.at/v1/satellites/25544')).json();
+  sat.position.copy(V(s.longitude,s.latitude,1.12));sat.visible=true;iss.textContent=`ISS (punto arancio): ${Math.round(s.altitude)} km, ${Math.round(s.velocity)} km/h`}catch{sat.visible=false;iss.textContent=''}}
+load(); station(); setInterval(load,30000); setInterval(move,100); setInterval(station,10000);
+</script>

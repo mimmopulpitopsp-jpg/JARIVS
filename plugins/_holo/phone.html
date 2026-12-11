@@ -1,0 +1,110 @@
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="/holo/"><title>Holo Remote</title>
+<style>body{margin:0;background:#05020f;color:#cfe8ff;font:15px sans-serif;text-align:center}
+button,a{font:inherit;color:inherit;background:#0d3566;border:1px solid #36c8ff;border-radius:8px;padding:10px 12px;margin:4px;text-decoration:none;display:inline-block}
+button.app-control{display:inline-flex;align-items:center;gap:7px}
+button.app-control svg{width:18px;height:18px;flex:none}
+video{width:100%;max-height:45vh}#pad{height:26vh;margin:8px;border:1px dashed #36c8ff;border-radius:12px;touch-action:none;display:grid;place-items:center}
+#desk-view{position:fixed;inset:0;z-index:20;background:#05020f}
+#desk-view[hidden]{display:none}#desk-tools{height:48px;display:flex;align-items:center;justify-content:center;background:#08051d}
+#desk-tools button{margin:3px;padding:7px 10px}#desk-frame{width:100%;height:calc(100% - 48px);border:0}</style>
+<a href="/">Indietro</a><button data-c="launch">Apri Holo Desk condiviso</button><div id="st">Collegamento…</div>
+<video muted playsinline></video><br><button id="cam">Avvia camera</button><button id="flip">Cambia camera</button>
+<div id="pad">Touchpad: trascina per muovere, tocca per premere</div><div id="apps"></div>
+<div id="desk-view" hidden><div id="desk-tools"><button id="desk-close">← Controlli remoti</button><button id="desk-camera">Avvia camera</button><button id="desk-flip">Cambia camera</button></div><iframe id="desk-frame" title="Holo Desk condiviso"></iframe></div>
+<script type="module">
+import {FilesetResolver,HandLandmarker} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+import {holoIcon} from './icons.js';
+let token=sessionStorage.getItem('jarvis_token'); if(!token) location.href='/login';
+let ws,retryTimer=null,retryMs=1000,stopped=false,refreshPromise=null;
+let openSharedPending=new URLSearchParams(location.search).get('shared')==='1';
+let launchRequested=false;
+async function refreshToken(){
+  if(refreshPromise)return refreshPromise;
+  const deviceToken=localStorage.getItem('jarvis_device_token');
+  if(!deviceToken)throw Error('Associazione dispositivo assente: rifai il QR');
+  refreshPromise=(async()=>{
+    try{
+      const response=await fetch('/api/device-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device_token:deviceToken})});
+      if(response.status===401)throw Error('Dispositivo non associato: rifai il QR');
+      if(!response.ok)throw Error(`HTTP ${response.status}`);
+      const data=await response.json();
+      if(!data.ok||!data.token||!data.key)throw Error('Risposta di accesso non valida');
+      token=data.token;sessionStorage.setItem('jarvis_token',token);sessionStorage.setItem('jarvis_key',data.key);
+    }finally{refreshPromise=null}
+  })();
+  return refreshPromise;
+}
+function link(){
+  if(stopped)return;
+  ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/holo?token=${encodeURIComponent(token)}`);
+  ws.onopen=()=>{retryMs=1000;st.textContent='Collegato al PC';if(openSharedPending||launchRequested){openSharedPending=false;showSharedDesk()}};
+  ws.onclose=async e=>{
+    if(stopped)return;
+    st.textContent=e.code===4001?'Rinnovo sessione…':'Riconnessione…';
+    if(e.code===4001){
+      if(!deskView.hidden)launchRequested=true;
+      try{await refreshToken()}
+      catch(error){st.textContent=`Sessione scaduta: ${error.message}`;stopped=true;return}
+    }
+    if(!stopped){retryTimer=setTimeout(()=>{retryTimer=null;link()},retryMs);retryMs=Math.min(retryMs*2,30000)}
+  };
+}
+link();
+const send=m=>{if(!ws||ws.readyState!==1||ws.bufferedAmount>=(m.img?48000:(m.cmd||m.open)?48000:8000))return false;ws.send(JSON.stringify(m));return true};
+const deskView=document.getElementById('desk-view'),deskFrame=document.getElementById('desk-frame');
+function showSharedDesk(){launchRequested=true;deskFrame.src='/holo/desk?remote=1';deskView.hidden=false;if(send({cmd:'launch'}))launchRequested=false}
+document.querySelector('[data-c]').onclick=showSharedDesk;
+document.getElementById('desk-close').onclick=()=>{deskView.hidden=true;deskFrame.src='about:blank'};
+document.getElementById('desk-camera').onclick=()=>document.getElementById('cam').click();
+document.getElementById('desk-flip').onclick=()=>document.getElementById('flip').click();
+for(const n of ['Sistema','Orologio','Timer','Note','God Eye','Sistema Solare','Corpo','Intervalli','Allenamento','Disegno','Media','Meteo','Calcolatrice','Foto','Ordina','Chiudi tutto']){const b=document.createElement('button');b.className='app-control';b.innerHTML=`${holoIcon(n==='Chiudi tutto'?'Chiudi':n)}<span>${n}</span>`;b.setAttribute('aria-label',n);b.onclick=()=>send({open:n});apps.append(b)}
+let x=.5,y=.5,start,last;
+pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);start=last={x:e.clientX,y:e.clientY,t:Date.now()}};
+pad.onpointermove=e=>{if(!last)return;x=Math.max(0,Math.min(1,x+(e.clientX-last.x)/250));y=Math.max(0,Math.min(1,y+(e.clientY-last.y)/200));last={x:e.clientX,y:e.clientY};send({pad:[x,y,false]})};
+pad.onpointerup=e=>{if(Date.now()-start.t<250&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<10){send({pad:[x,y,true]});setTimeout(()=>send({pad:[x,y,false]}),90)}last=null};
+const video=document.querySelector('video'); let model, facing='user', running=false;
+let lastImageAt=0, lastTrackAt=0, imageSeq=0, imageBusy=false, latestMsg=null;
+let lastTrackTime=-1, lastImageTime=-1;
+async function start_cam(){
+  if(!navigator.mediaDevices?.getUserMedia){st.textContent=location.protocol!=='https:'?'La camera richiede HTTPS: sul PC esegui installa_holo_remoto.py, riavvia JARVIS e rifai il QR.':'Questo browser non dà accesso alla camera: apri il link in Safari o Chrome.';return}
+  try{
+    video.srcObject?.getTracks().forEach(k=>k.stop());
+    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:640},height:{ideal:480},frameRate:{ideal:60,max:60}}}); await video.play();
+    video.style.transform=facing==='user'?'scaleX(-1)':'';
+    if(!model){const f=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      model=await HandLandmarker.createFromOptions(f,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2})}
+    navigator.wakeLock?.request('screen').catch(()=>{});
+    if(!running){running=true;trackHands();captureFrame()}
+  }catch(e){st.textContent='Camera non disponibile: '+e.message}
+}
+function trackHands(){
+  requestAnimationFrame(trackHands);
+  const now=performance.now();
+  if(!video.videoWidth||video.currentTime===lastTrackTime||now-lastTrackAt<1000/30)return;
+  lastTrackTime=video.currentTime;lastTrackAt=now;
+  const r=model.detectForVideo(video,now),m=facing==='user';
+  const msg={a:video.videoWidth/video.videoHeight,hands:r.landmarks.map((l,i)=>({id:r.handedness[i][0].categoryName,l:l.map(p=>[+(m?1-p.x:p.x).toFixed(4),+p.y.toFixed(4),+p.z.toFixed(4)])}))};
+  latestMsg=msg;
+  send(msg);
+}
+function captureFrame(){
+  requestAnimationFrame(captureFrame);
+  const now=performance.now();
+  if(!latestMsg||!video.videoWidth||video.currentTime===lastImageTime||imageBusy||
+     ws.readyState!==1||ws.bufferedAmount>=24000||now-lastImageAt<1000/60)return;
+  lastImageTime=video.currentTime;lastImageAt=now;imageBusy=true;
+  const mirrored=facing==='user',width=Math.min(480,video.videoWidth),height=Math.round(width/video.videoWidth*video.videoHeight);
+  shot.width=width;shot.height=height;
+  const k=shot.getContext('2d',{alpha:false});k.setTransform(mirrored?-1:1,0,0,1,mirrored?width:0,0);k.drawImage(video,0,0,width,height);
+  shot.toBlob(blob=>{
+    if(!blob){imageBusy=false;return}
+    const reader=new FileReader();
+    reader.onload=()=>{if(reader.result&&latestMsg&&ws.readyState===1&&ws.bufferedAmount<48000){imageSeq++;send({...latestMsg,img:reader.result,imageSeq})}imageBusy=false};
+    reader.onerror=()=>{imageBusy=false};
+    reader.readAsDataURL(blob);
+  },'image/jpeg',.42);
+}
+const shot=document.createElement('canvas');
+document.getElementById('cam').onclick=start_cam;
+document.getElementById('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start_cam()};
+</script>

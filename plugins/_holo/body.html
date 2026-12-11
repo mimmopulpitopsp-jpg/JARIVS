@@ -1,0 +1,49 @@
+<title>Body Lab</title><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#05020f;color:#cfe8ff;font:14px Bahnschrift,"DIN Alternate",sans-serif}.box{position:fixed;left:16px;top:16px;max-width:300px;padding:12px;border-left:2px solid #6a2bff;background:#12083099}</style>
+<div class="box"><b>Body Lab</b><div id="sum"></div><p id="ans"></p></div>
+<script type="module">
+import {THREE,stage,glow} from './holo.js';
+const holoRemote=location.pathname.startsWith('/holo/');
+const apiUrl=holoRemote?'/holo/api/body':'/api/body';
+const apiHeaders=()=>holoRemote?{'X-Jarvis-Token':sessionStorage.getItem('jarvis_token')||''}:{};
+const {g,c,r}=stage(5), parts=[];
+function add(name,geo){const m=new THREE.Mesh(geo,glow(0x4b6bff,.7));m.name=name;g.add(m);parts.push(m);
+  m.add(new THREE.LineSegments(new THREE.WireframeGeometry(geo),new THREE.LineBasicMaterial({color:0x6fa8ff,transparent:true,opacity:.07})));return m}
+// solido di rotazione con profilo muscolare, teso tra due punti
+function limb(name,A,B,radii,depth=1){const a=new THREE.Vector3(...A),d=new THREE.Vector3(...B).sub(a);
+  const curve=new THREE.SplineCurve(radii.map((r,i)=>new THREE.Vector2(r,i/(radii.length-1))));
+  const geo=new THREE.LatheGeometry(curve.getPoints(24).map(p=>new THREE.Vector2(Math.max(.001,p.x),p.y)),22);geo.scale(1,d.length(),depth);
+  const m=add(name,geo);m.position.copy(a);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m}
+function pad(name,x,y,z,sx,sy,sz){const m=add(name,new THREE.SphereGeometry(1,22,18));m.position.set(x,y,z);m.scale.set(sx,sy,sz)}
+pad('testa',0,1.54,0,.16,.21,.18); limb('collo',[0,1.2,0],[0,1.4,0],[.11,.075,.08]);
+limb('addome',[0,.1,0],[0,.68,0],[.22,.19,.2,.24],.6); limb('dorso',[0,.6,-.03],[0,1.2,-.03],[.2,.31,.33,.1],.5);
+pad('bacino',0,.07,0,.25,.15,.14);
+for(const s of [-1,1]){
+  pad('petto',s*.14,.93,.12,.17,.12,.07); pad('spalle',s*.4,1.02,0,.13,.15,.13);
+  limb('bicipiti',[s*.45,.98,.025],[s*.55,.46,.025],[.05,.075,.09,.045],.8); limb('tricipiti',[s*.45,.98,-.035],[s*.55,.46,-.025],[.05,.085,.07,.04],.7);
+  limb('avambraccio',[s*.55,.47,0],[s*.66,-.05,.03],[.055,.08,.055,.032],.85);
+  pad('mano',s*.675,-.12,.035,.045,.08,.025);
+  for(let f=0;f<4;f++) limb('mano',[s*(.645+f*.022),-.17,.035],[s*(.65+f*.028),-.29,.045],[.012,.011,.006]);
+  pad('glutei',s*.12,.02,-.09,.13,.15,.11);
+  limb('quadricipiti',[s*.15,.05,.025],[s*.18,-.8,.01],[.11,.135,.11,.06],.85); limb('femorali',[s*.15,0,-.04],[s*.18,-.8,-.025],[.09,.11,.08,.045],.75);
+  limb('polpacci',[s*.18,-.8,0],[s*.19,-1.58,0],[.065,.105,.065,.04]);
+  pad('piede',s*.19,-1.64,.07,.075,.05,.15);
+}
+let log=[], sel='', seen=0;
+const vol=a=>a.reduce((t,w)=>t+w.sets*w.reps*w.weight_kg,0);
+function paint(){
+  const week=log.filter(w=>Date.now()/1000-w.time<604800), max=Math.max(1,...parts.map(p=>vol(week.filter(w=>w.muscle===p.name))));
+  for(const p of parts){const a=week.filter(w=>w.muscle===p.name), h=vol(a)/max;
+    p.material.uniforms.c.value.set(p.name===sel?0x3dffb0:a.length?new THREE.Color(0xffb020).lerp(new THREE.Color(0xff2d55),h):0x4b6bff);
+    p.material.uniforms.a.value=p.name===sel?1.4:a.length?1.1:.7}
+  const mine=sel?week.filter(w=>w.muscle===sel):week, last=mine.at(-1);
+  sum.innerText=`${sel||'Tutto il corpo'}, ultimi 7 giorni\nSerie: ${mine.reduce((t,w)=>t+w.sets,0)}\nVolume: ${vol(mine)} kg`+
+    (last?`\nUltimo: ${last.exercise} ${last.sets}×${last.reps}, ${last.weight_kg} kg`+(last.heart_rate?`, ${last.heart_rate} bpm`:''):'\nDi’ a JARVIS una serie per iniziare.');
+}
+r.domElement.onclick=e=>{const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),c);
+  sel=ray.intersectObjects(parts,false)[0]?.object.name||'';paint()};
+async function poll(){try{const response=await fetch(apiUrl,{headers:apiHeaders()});if(!response.ok)throw Error(`HTTP ${response.status}`);
+  const d=await response.json(),fresh=d.log.length!==log.length||d.focus.n!==seen;log=d.log;
+  if(fresh){sel=d.focus.muscle;seen=d.focus.n;ans.textContent=d.focus.answer}paint()}
+  catch(error){sum.textContent=`Dati Body Lab non disponibili (${error.message}).`}}
+poll(); setInterval(poll,2000);
+</script>

@@ -1,0 +1,369 @@
+<title>Holo Desk</title><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#05020f;color:#cfe8ff;font:14px Bahnschrift,"DIN Alternate",sans-serif}.box{position:fixed;left:16px;top:16px;max-width:300px;padding:12px;border-left:2px solid #6a2bff;background:#12083099}</style>
+<style>
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:brightness(.75)}
+.b{position:fixed;width:68px;height:68px;margin:-34px;border-radius:50%;border:2px solid #36c8ff;background:#06284acc;display:grid;place-items:center;font-size:12px;cursor:pointer}
+.hot{background:#12b77a;border-color:#7dffcb;transform:scale(1.18)}
+.p{position:fixed;width:420px;height:320px;border:1px solid #36c8ff;border-radius:10px;background:#071a33d9;display:flex;flex-direction:column;overflow:hidden}
+.p header{padding:8px 12px;display:flex;justify-content:space-between;cursor:move;background:#0d3566}
+.p main{flex:1;position:relative;padding:8px}.p iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.cur{position:fixed;width:20px;height:20px;margin:-12px;border:2px solid #7dffcb;border-radius:50%;z-index:99;pointer-events:none}
+#msg{position:fixed;left:12px;top:10px}
+.b{transition:transform .12s;box-shadow:0 0 18px #36c8ff66;text-align:center}.p{box-shadow:0 0 30px #36c8ff55;backdrop-filter:blur(8px);min-width:220px;min-height:160px}
+.p{animation:in .2s}.b{animation:in .2s}@keyframes in{from{opacity:0;scale:.6}}
+canvas.hand{position:fixed;inset:0;z-index:98;pointer-events:none}
+.g{display:inline-grid;place-items:center;width:90px;height:90px;margin:8px;border-radius:50%;background:radial-gradient(#071a33 58%,transparent 60%),conic-gradient(#36c8ff calc(var(--v)*1%),#16335c 0);text-align:center}
+
+:root{--c:#5ee7ff;--v:#7b4dff}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(transparent 55%,#0a0330d9),repeating-linear-gradient(#0000 0 3px,#5ee7ff0a 3px 4px)}
+.p{border:1px solid #5ee7ff55;border-radius:4px 22px;background:linear-gradient(150deg,#1b0f4ae6,#06182fd9);resize:both}
+.p header{background:linear-gradient(90deg,#7b4dff99,transparent);border-bottom:1px solid var(--c);letter-spacing:.04em;font-size:16px}
+.p main{overflow:hidden}.p h1{font-size:54px;font-weight:300;text-align:center;margin:18px;text-shadow:0 0 20px var(--c)}
+.b{border:1px solid var(--c);background:radial-gradient(#7b4dff66,#06122fe6 70%);align-content:center;line-height:1.1;font-size:11px;outline:1px dashed #5ee7ff55;outline-offset:4px}
+.b i{display:block;font-style:normal;font-size:22px}.b.hot{background:#12b77a;scale:1.12;transform:none}
+.p button{font:20px inherit;color:inherit;background:#5ee7ff1f;border:1px solid #5ee7ff88;border-radius:8px;padding:12px;margin:3px;min-width:62px;cursor:pointer}
+.keys{display:grid;grid-template-columns:repeat(4,1fr)}.out{font-size:28px;text-align:right;padding:6px;min-height:36px}
+.draw{width:100%;height:100%;touch-action:none}
+#msg{top:12px;left:16px;padding:8px 14px;border-left:3px solid var(--v);background:#12083099}
+#top{position:fixed;right:20px;top:12px;font-size:30px;font-weight:300;text-align:right;text-shadow:0 0 14px var(--c)}
+</style>
+<style>#pcam{position:fixed;inset:0;width:100%;height:100%;filter:brightness(.8)}#pcam[hidden]{display:none}
+#bar{position:fixed;left:2%;right:2%;bottom:28px;height:92px;border-radius:46px;background:#0b0630a6;border:1px solid #5ee7ff55;box-shadow:0 0 40px #7b4dff66 inset}
+select,input{font:20px inherit;background:#06182f;color:inherit;border:1px solid #5ee7ff88;border-radius:8px;padding:8px}.p[hidden]{display:none}#fps{position:fixed;left:16px;top:52px;padding:6px 10px;background:#12083099;border-left:2px solid var(--c);font:12px monospace}
+select,input{font:20px inherit;background:#06182f;color:inherit;border:1px solid #5ee7ff88;border-radius:8px;padding:8px}.p[hidden]{display:none}</style>
+<style>
+:root.remote-view #bar{left:3%;right:3%;bottom:10px;height:60px;border-radius:30px}
+:root.remote-view .b{width:50px;height:50px;margin:-25px;font-size:9px;outline-offset:2px;box-shadow:0 0 10px #36c8ff55}
+:root.remote-view .b i{font-size:18px}
+:root.remote-view #fps{display:none}
+:root.remote-view #msg{max-width:70vw;font-size:11px}
+:root.remote-view #bar{height:100px;bottom:6px;left:2%;right:2%;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:2px;padding:4px;box-sizing:border-box}
+:root.remote-view .b{position:relative;width:auto;height:auto;min-width:0;margin:0;border-radius:12px;font-size:0;outline:none}
+:root.remote-view .b i{font-size:0}
+.b i svg{display:block;width:24px;height:24px}
+.x,.play{display:inline-flex;vertical-align:middle;cursor:pointer}
+.x svg{width:18px;height:18px}
+.play svg{width:16px;height:16px}
+:root.remote-view .b i svg{width:21px;height:21px}
+</style>
+<div id="top"></div>
+<canvas class="hand"></canvas><video autoplay muted playsinline></video><img id="pcam" alt="" hidden><div id="bar"></div><div id="msg">Avvio webcam…</div><div id="fps"></div>
+<script type="module">
+import {FilesetResolver,HandLandmarker} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+import {holoIcon} from './icons.js';
+const remoteDesk=location.pathname.startsWith('/holo/');
+const remoteViewer=remoteDesk&&new URLSearchParams(location.search).get('remote')==='1';
+document.documentElement.classList.toggle('remote-view',remoteViewer);
+const holoApi=path=>`${remoteDesk?'/holo':''}/api/${path}`;
+const holoHeaders=remoteDesk
+  ?()=>({'X-Jarvis-Token':sessionStorage.getItem('jarvis_token')||''})
+  :()=>({'X-Holo':'1'});
+async function holoRequest(path){
+  const response=await fetch(holoApi(path),{headers:holoHeaders()});
+  if(!response.ok)throw Error(`HTTP ${response.status}`);
+  return response;
+}
+const el=(cls,html='',to=document.body)=>{const e=document.createElement('div');e.className=cls;e.innerHTML=html;to.append(e);return e};
+const place=(e,x,y)=>{e.style.left=x+'px';e.style.top=y+'px'};
+const apps={Sistema:'<div id="st"></div>',Timer:'<h1 class="tm">0:00</h1><div class="go">Tocca ▶ nella barra per avviare o fermare</div>',Orologio:'<h1 id="clk"></h1>',Note:'<textarea style="width:96%;height:90%;background:transparent;color:inherit"></textarea>',Disegno:'<canvas class="draw" width="800" height="500"></canvas><button style="position:absolute;right:6px;bottom:6px">Cancella</button>',
+Media:`<h1>${holoIcon('Media')}</h1><center><button data-k="prev" aria-label="Precedente">${holoIcon('Previous')}</button><button data-k="play" aria-label="Riproduci o pausa">${holoIcon('Play')}</button><button data-k="next" aria-label="Successivo">${holoIcon('Next')}</button><br><button data-k="down">Vol −</button><button data-k="up">Vol +</button></center>`,
+Meteo:'<h1>…</h1><center class="w">Consenti la posizione</center>',
+Calcolatrice:'<div class="out"></div><div class="keys">'+[...'789/456*123-0.=+C'].map(k=>`<button>${k}</button>`).join('')+'</div>',
+'Sistema Solare':'<iframe src="solar.html"></iframe>',
+Intervalli:'<h1>40</h1><center><div class="s">8 giri: 40 s lavoro, 20 s recupero</div><button>Avvia / ferma</button></center>',
+Allenamento:'<center><h3 class="s"></h3><button data-v="m:1">Muscolo ▶</button><br><button data-v="reps:-1">Rip −</button><button data-v="reps:1">Rip +</button><br><button data-v="kg:-2.5">Kg −</button><button data-v="kg:2.5">Kg +</button><br><button data-v="save:0">Registra serie</button></center>',
+'God Eye':'<iframe src="eye.html"></iframe>',Corpo:'<iframe src="body.html"></iframe>'};
+let z=1;
+function open(n,x=innerWidth/2-210,y=100){
+  const p=el('p',`<header>${n}<span>${n==='Timer'?`<span class="play">${holoIcon('Play')}</span>`:''}<span class="x" aria-label="Chiudi">${holoIcon('Chiudi')}</span></span></header><main>${apps[n]}</main>`); p.dataset.n=n; p.style.zIndex=++z; place(p,x,y); setup[n]?.(p); return p;
+}
+const MUS=['petto','dorso','spalle','bicipiti','tricipiti','addome','glutei','quadricipiti','femorali','polpacci'];
+let audio; function beep(f){audio??=new AudioContext();const o=audio.createOscillator();o.frequency.value=f;o.connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}
+const setup={
+  Intervalli:p=>{const h=p.querySelector('h1'),s=p.querySelector('.s');let id,t=0;
+    p.querySelector('button').onclick=()=>{if(id){clearInterval(id);id=0;return}t=0;beep(880);
+      id=setInterval(()=>{if(!p.isConnected)return clearInterval(id);t++;const c=t%60,work=c<40,left=work?40-c:60-c;
+        h.textContent=left;s.textContent=(work?'Lavoro':'Recupero')+', giro '+((t/60|0)+1)+' di 8';if(c===40||c===0)beep(work?880:440);
+        if(t>=480){clearInterval(id);id=0;s.textContent='Finito';h.textContent='✓'}},1000)}},
+  Allenamento:p=>{const v={m:0,reps:10,kg:20},out=p.querySelector('.s'),show=()=>out.textContent=`${MUS[v.m]}: ${v.reps} rip. × ${v.kg} kg`;show();
+    p.querySelectorAll('button').forEach(b=>b.onclick=async()=>{const [k,d]=b.dataset.v.split(':');
+      if(k==='save'){try{await holoRequest(`log?muscle=${MUS[v.m]}&reps=${v.reps}&kg=${v.kg}`);show();out.textContent+=' registrata'}catch(error){out.textContent=`Salvataggio non riuscito (${error.message})`}return}
+      v[k]=k==='m'?(v.m+1)%MUS.length:Math.max(0,v[k]+ +d);show()})},
+  Disegno:p=>p.querySelector('button').onclick=()=>p.querySelector('canvas').getContext('2d').clearRect(0,0,800,500),
+  Media:p=>p.querySelectorAll('button').forEach(b=>b.onclick=async()=>{try{await holoRequest('media/'+b.dataset.k)}catch(error){document.getElementById('msg').textContent=`Controllo media non riuscito (${error.message})`}}),
+  Calcolatrice:p=>{const o=p.querySelector('.out');p.style.height='440px';p.querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=b.textContent;
+    if(k==='C')o.textContent='';else if(k==='='){try{o.textContent=/^[\d.+\-*/]+$/.test(o.textContent)?+Function('return '+o.textContent)().toFixed(8):''}catch{o.textContent='Errore'}}else o.textContent=o.textContent.replace('Errore','')+k})},
+  Meteo:p=>navigator.geolocation.getCurrentPosition(async({coords:c})=>{try{
+    const d=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude.toFixed(2)}&longitude=${c.longitude.toFixed(2)}&current=temperature_2m,wind_speed_10m,relative_humidity_2m`)).json(), n=d.current;
+    p.querySelector('h1').textContent=Math.round(n.temperature_2m)+'°';p.querySelector('.w').textContent=`Vento ${n.wind_speed_10m} km/h, umidità ${n.relative_humidity_2m}% (Open-Meteo)`}catch{p.querySelector('.w').textContent='Meteo non disponibile'}},
+    ()=>p.querySelector('.w').textContent='Posizione negata')
+};
+function photo(){
+  const phone=!pcam.hidden, v=phone?pcam:document.querySelector('video'), vw=phone?v.naturalWidth:v.videoWidth; if(!vw)return;
+  const k=document.createElement('canvas');k.width=vw;k.height=phone?v.naturalHeight:v.videoHeight;const g=k.getContext('2d');if(!phone){g.translate(k.width,0);g.scale(-1,1)}g.drawImage(v,0,0);
+  const a=document.createElement('a');a.href=k.toDataURL();a.download='holo-'+Date.now()+'.png';a.click();
+}
+function tidy(){
+  const all=[...document.querySelectorAll('.p')];
+  if(!all.length)return;
+  const cols=Math.ceil(Math.sqrt(all.length)),rows=Math.ceil(all.length/cols);
+  const top=remoteViewer?32:44,bottom=remoteViewer?82:126;
+  const w=(innerWidth-40)/cols,h=Math.max(160,(innerHeight-top-bottom)/rows);
+  all.forEach((p,i)=>{place(p,20+i%cols*w,top+(i/cols|0)*h);p.style.width=Math.max(220,w-14)+'px';p.style.height=Math.max(160,h-14)+'px'});
+}
+const button=(label,act)=>{const b=el('b',label);b.act=act;b.setAttribute('aria-label',b.textContent.trim());b.title=b.textContent.trim();b.style.zIndex=90;return b};
+const buttonNear=(b,x,y)=>{
+  const r=b.getBoundingClientRect();
+  return Math.hypot(x-r.left-r.width/2,y-r.top-r.height/2)<Math.max(r.width,r.height)*.76;
+};
+const label=(n)=>`<span><i>${holoIcon(n)}</i>${n==='Calcolatrice'?'Calcola':n}</span>`;
+let hue=0;
+const dockApps=Object.keys(apps);
+const dock=[...dockApps.map(n=>button(label(n),()=>open(n))),button(label('Foto'),photo),
+  ...(!remoteViewer?[button(label('Tema'),()=>{hue=(hue+70)%350;document.documentElement.style.filter=`hue-rotate(${hue}deg)`}),button(label('Ordina'),tidy)]:[]),
+  button(label('Chiudi'),()=>document.querySelectorAll('.p').forEach(p=>p.remove()))];
+const layout=()=>{
+  if(remoteViewer){
+    dock.forEach(b=>document.getElementById('bar').append(b));
+    return;
+  }
+  dock.forEach((b,i)=>place(b,innerWidth/2+(i-(dock.length-1)/2)*Math.min(86,innerWidth/dock.length),innerHeight-74));
+};
+layout(); onresize=layout;
+let _deskApplyingRemote=false,_deskGotSharedState=false,_deskInitialLayout=true,_deskLastState='',_deskSyncError='';
+function _captureDeskState(){
+  return {hue,windows:[...document.querySelectorAll('.p')].map(p=>({
+    n:p.dataset.n,x:p.offsetLeft,y:p.offsetTop,w:p.offsetWidth,h:p.offsetHeight,
+    hidden:p.hidden,t0:p.t0||0,z:Number(p.style.zIndex)||1
+  }))};
+}
+function _applyDeskState(state){
+  if(!state||!Array.isArray(state.windows))return;
+  _deskGotSharedState=true;_deskApplyingRemote=true;
+  try{
+    document.querySelectorAll('.p').forEach(p=>p.remove());
+    hue=Number.isFinite(state.hue)?((state.hue%350)+350)%350:0;
+    document.documentElement.style.filter=`hue-rotate(${hue}deg)`;
+    for(const w of state.windows){
+      if(!w||!apps[w.n])continue;
+      const num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
+      const p=open(w.n,num(w.x,0),num(w.y,70));
+      p.style.width=Math.max(220,Math.min(2000,num(w.w,420)))+'px';
+      p.style.height=Math.max(160,Math.min(1600,num(w.h,320)))+'px';
+      p.hidden=Boolean(w.hidden);p.t0=num(w.t0,0);
+      p.style.zIndex=String(Math.max(1,Math.min(10000,num(w.z,1))));
+      z=Math.max(z,Number(p.style.zIndex));
+    }
+  }finally{_deskApplyingRemote=false}
+  _deskLastState=JSON.stringify(_captureDeskState());
+  if(!remoteViewer&&_deskInitialLayout){
+    _deskInitialLayout=false;
+    tidy();
+    _deskLastState='';
+  }
+}
+function _publishDeskState(){
+  if(_deskApplyingRemote||(remoteViewer&&!_deskGotSharedState))return;
+  const state=_captureDeskState(),key=JSON.stringify(state);
+  if(key===_deskLastState)return;
+  _deskLastState=key;
+  fetch(remoteDesk?'/holo/state':'/api/state',{
+    method:'POST',
+    headers:{...holoHeaders(),'Content-Type':'application/json'},
+    body:JSON.stringify(state)
+  }).then(response=>{
+    if(!response.ok)throw Error(`HTTP ${response.status}`);
+    _deskSyncError='';
+  }).catch(error=>{
+    _deskLastState='';
+    if(_deskSyncError!==error.message){
+      _deskSyncError=error.message;
+      document.getElementById('msg').textContent=`Sincronizzazione Holo Desk non riuscita (${error.message})`;
+    }
+  });
+}
+
+// Un "puntatore" per mano (e uno per il mouse): pizzico = premi.
+function pointer(){return {cur:el('cur'),x:0,y:0,down:false,grab:null,menu:null,hold:0}}
+function update(h,x,y,down,passive=false){
+  const dx=x-h.x, dy=y-h.y;
+  h.x=x;h.y=y;place(h.cur,x,y);h.cur.style.background=down?'#7dffcb':'';
+  if(passive){h.down=down;return}
+  const t=document.elementFromPoint(x,y), p=t?.closest('.p');
+  if(down&&!h.down){
+    const b=t?.closest('.b')||[...document.querySelectorAll('.b')].find(e=>buttonNear(e,x,y));
+    if(b) b.act();
+    else if(t?.closest('.x')) p.remove();
+    else if(t?.closest('.play')){p.t0=p.t0?0:Date.now()}
+    else if(t?.tagName==='BUTTON'){if(h!==mouse)t.click()}
+    else if(t?.className==='draw'){}
+    else if(p){p.style.zIndex=++z;h.grab={p,move:!!t.closest('header'),frame:p.querySelector('iframe')}}
+  }
+  if(down&&t?.className==='draw'&&!h.grab){const r=t.getBoundingClientRect(),g=t.getContext('2d'),fx=800/r.width,fy=500/r.height;
+    g.strokeStyle='#6dffc0';g.lineWidth=5;g.lineCap='round';g.beginPath();g.moveTo((x-(h.down?dx:0)-r.left)*fx,(y-(h.down?dy:0)-r.top)*fy);g.lineTo((x-r.left)*fx,(y-r.top)*fy);g.stroke()}
+  if(down&&h.grab){const {p,move,frame}=h.grab;
+    const other=Object.values(hands).find(o=>o!==h&&o.down&&o.grab?.p===p);
+    if(other){const now=Math.hypot(x-other.x,y-other.y), was=Math.hypot(x-dx-other.x,y-dy-other.y);
+      if(was>20){const k=now/was;p.style.width=Math.min(innerWidth,p.offsetWidth*k)+'px';p.style.height=Math.min(innerHeight,p.offsetHeight*k)+'px'}}
+    else if(move) place(p,p.offsetLeft+dx,p.offsetTop+dy); else frame?.contentWindow.postMessage({dx,dy},location.origin)}
+  if(!down){const q=h.grab?.p;
+    if(q&&h.grab.move&&(q.offsetLeft<-q.offsetWidth/2||q.offsetLeft>innerWidth-q.offsetWidth/2))q.remove();
+    h.grab=null}
+  h.down=down;
+}
+const closeMenu=h=>{h.menu?.forEach(b=>b.remove());h.menu=null};
+function openMenu(h){
+  const names=Object.keys(apps), cx=Math.max(150,Math.min(innerWidth-180,h.x)), cy=Math.max(150,Math.min(innerHeight-200,h.y));
+  h.menu=names.map((n,i)=>{const a=i/names.length*2*Math.PI-Math.PI/2, b=button(label(n),()=>{open(n,cx-210,cy-100);closeMenu(h)});
+    place(b,cx+Math.cos(a)*140,cy+Math.sin(a)*140);return b});
+  h.until=Date.now()+6000;
+}
+const mouse=pointer(); mouse.cur.hidden=true;
+if(!remoteViewer)for(const ev of ['pointerdown','pointermove','pointerup']) addEventListener(ev,e=>e.isTrusted&&e.pointerType==='mouse'&&update(mouse,e.clientX,e.clientY,!!(e.buttons&1)));
+else{
+  const remotePointer=pointer();remotePointer.cur.hidden=true;
+  for(const ev of ['pointerdown','pointermove','pointerup'])addEventListener(ev,e=>{
+    if(!e.isTrusted||!['mouse','touch','pen'].includes(e.pointerType))return;
+    e.preventDefault();
+    remotePointer.cur.hidden=false;
+    update(remotePointer,e.clientX,e.clientY,ev!=='pointerup'&&e.buttons!==0);
+  },{passive:false});
+}
+
+const hands={}, video=document.querySelector('video'), cv=document.querySelector('canvas.hand'), cx=cv.getContext('2d');
+let phoneAt=0, phoneFrame=null, imageSeen=-1, receivedImages=0, renderedFrames=0, fpsAt=performance.now();
+function resizeHandCanvas(){
+  const w=Math.max(1,Math.round(innerWidth)),h=Math.max(1,Math.round(innerHeight));
+  if(cv.width!==w)cv.width=w;
+  if(cv.height!==h)cv.height=h;
+}
+resizeHandCanvas();addEventListener('resize',resizeHandCanvas,{passive:true});
+const bones=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
+function frame(list,asp,map){
+  cx.clearRect(0,0,cv.width,cv.height);cx.strokeStyle=cx.fillStyle='#4fe0ff';cx.lineWidth=2;cx.shadowBlur=12;cx.shadowColor='#4fe0ff';
+  const seen=new Set();
+  for(const {id,l} of list){
+    const h=hands[id]??=pointer(); seen.add(id); h.cur.hidden=false;
+    const pts=l.map(p=>map(p[0],p[1]));
+    for(const f of bones){cx.beginPath();f.forEach(k=>cx.lineTo(...pts[k]));cx.stroke()}
+    for(const q of pts){cx.beginPath();cx.arc(...q,3,0,7);cx.fill()}
+    const d=(i,j)=>Math.hypot((l[i][0]-l[j][0])*asp,l[i][1]-l[j][1],(l[i][2]-l[j][2])*asp);
+    const size=d(0,9), fist=[8,12,16,20].every(i=>d(0,i)<size*1.05), pinch=!fist&&d(4,8)/size<(h.down?.5:.3);
+    const now=performance.now();
+    h.fistAt=fist?(h.fistAt||now):0;
+    if(!fist)h.fistTriggered=false;
+    if(!remoteViewer&&h.fistAt&&!h.fistTriggered&&now-h.fistAt>=300){document.querySelectorAll('.p').forEach(p=>p.hidden=!p.hidden);h.fistTriggered=true}
+    const tx=(pts[4][0]+pts[8][0])/2, ty=(pts[4][1]+pts[8][1])/2;
+    const first=!h.smoothAt,dt=first?35:Math.min(50,now-h.smoothAt);
+    h.smoothAt=now;
+    const k=first?1:1-Math.exp(-dt/35), x=h.x+(tx-h.x)*k, y=h.y+(ty-h.y)*k;
+    const palm=!pinch&&[8,12,16,20].every(i=>d(0,i)>size*1.6)&&Math.hypot(x-h.x,y-h.y)<8;
+    update(h,x,y,pinch,remoteViewer);
+    h.holdAt=!remoteViewer&&palm?(h.holdAt||now):0; if(h.holdAt&&now-h.holdAt>=250&&!h.menu) openMenu(h);
+  }
+  for(const [id,h] of Object.entries(hands)) if(!seen.has(id)){h.down=false;h.grab=null;h.hold=0;h.cur.hidden=true}
+  for(const h of Object.values(hands)) if(h.menu&&Date.now()>h.until) closeMenu(h);
+  document.querySelectorAll('.b').forEach(b=>b.classList.toggle('hot',Object.values(hands).some(h=>!h.cur.hidden&&buttonNear(b,h.x,h.y))));
+}
+const tel=pointer(); tel.cur.hidden=true;
+function renderRemoteHands(){
+  requestAnimationFrame(renderRemoteHands);
+  if(phoneFrame&&Date.now()-phoneAt<1500){
+    const m=phoneFrame,wide=m.a>1,W=(wide?Math.max:Math.min)(innerWidth,innerHeight*m.a),H=W/m.a;
+    frame(m.hands,m.a,(x,y)=>[x*W+(innerWidth-W)/2,y*H+(innerHeight-H)/2]);
+    renderedFrames++;
+  }
+  const now=performance.now();
+  if(now-fpsAt>=1000){
+    const elapsed=(now-fpsAt)/1000;
+    document.getElementById('fps').textContent=Date.now()-phoneAt<1500
+      ?`Video remoto: ${Math.round(receivedImages/elapsed)} FPS · animazione mani: ${Math.round(renderedFrames/elapsed)} FPS`
+      :'Camera remota in attesa';
+    receivedImages=0;renderedFrames=0;fpsAt=now;
+  }
+}
+renderRemoteHands();
+let _holoEvents=null,_holoStreamTimer=null,_holoStreamDelay=1000,_holoStreamFailures=0;
+async function _refreshHoloToken(){
+  const deviceToken=localStorage.getItem('jarvis_device_token');
+  if(!deviceToken)throw Error('Associazione dispositivo assente: rifai il QR');
+  const response=await fetch('/api/device-login',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({device_token:deviceToken})
+  });
+  if(response.status===401)throw Error('Dispositivo non associato: rifai il QR');
+  if(!response.ok)throw Error(`HTTP ${response.status}`);
+  const data=await response.json();
+  if(!data.ok||!data.token||!data.key)throw Error('Risposta di accesso non valida');
+  sessionStorage.setItem('jarvis_token',data.token);
+  sessionStorage.setItem('jarvis_key',data.key);
+}
+function _connectHoloStream(){
+  if(_holoEvents)return;
+  const token=sessionStorage.getItem('jarvis_token')||'';
+  const url=remoteDesk?`/holo/stream?token=${encodeURIComponent(token)}`:'/api/stream';
+  const source=new EventSource(url);_holoEvents=source;
+  source.onopen=()=>{_holoStreamFailures=0;_holoStreamDelay=1000};
+  source.onmessage=e=>{
+    let m;
+    try{m=JSON.parse(e.data)}catch(error){document.getElementById('msg').textContent=`Dati Holo non validi: ${error.message}`;return}
+    if(m.deskState)_applyDeskState(m.deskState);
+    if(!remoteViewer&&m.open){const extra={Foto:photo,Ordina:tidy,'Chiudi tutto':dock.at(-1).act};extra[m.open]?extra[m.open]():apps[m.open]&&open(m.open)}
+    if(!remoteViewer&&m.pad){tel.cur.hidden=false;update(tel,m.pad[0]*innerWidth,m.pad[1]*innerHeight,m.pad[2])}
+    if(m.hands){phoneAt=Date.now();phoneFrame=m;
+      if(m.img&&m.imageSeq!==imageSeen){imageSeen=m.imageSeq;pcam.src=m.img;pcam.hidden=false;receivedImages++}
+      const wide=m.a>1,W=(wide?Math.max:Math.min)(innerWidth,innerHeight*m.a),H=W/m.a;
+      pcam.style.objectFit=wide?'cover':'contain';
+    }
+  };
+  source.onerror=async()=>{
+    if(_holoEvents!==source)return;
+    source.close();_holoEvents=null;_holoStreamFailures++;
+    if(remoteDesk&&_holoStreamFailures>=2){
+      try{await _refreshHoloToken()}
+      catch(error){document.getElementById('msg').textContent=`Sessione Holo: ${error.message}`}
+    }
+    if(_holoStreamTimer)clearTimeout(_holoStreamTimer);
+    const wait=_holoStreamDelay;_holoStreamDelay=Math.min(_holoStreamDelay*2,30000);
+    _holoStreamTimer=setTimeout(()=>{_holoStreamTimer=null;_connectHoloStream()},wait);
+  };
+}
+_connectHoloStream();
+if(remoteViewer)document.getElementById('msg').textContent='Collegamento alla schermata del PC…';
+else try{
+  video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720}}); await video.play();
+  const files=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const model=await HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2});
+  msg.textContent='Pizzica per premere e trascinare. Palmo aperto fermo: menu.';
+  let last=-1;
+  (function tick(){
+    requestAnimationFrame(tick); if(Date.now()-phoneAt<1500||video.currentTime===last)return; last=video.currentTime;
+    const res=model.detectForVideo(video,performance.now());
+    const s=Math.max(innerWidth/video.videoWidth,innerHeight/video.videoHeight), W=video.videoWidth*s, H=video.videoHeight*s;
+    frame(res.landmarks.map((l,i)=>({id:res.handedness[i][0].categoryName,l:l.map(p=>[1-p.x,p.y,p.z])})),
+      video.videoWidth/video.videoHeight,(x,y)=>[x*W-(W-innerWidth)/2,y*H-(H-innerHeight)/2]);
+  })();
+}catch(e){msg.textContent='Webcam o tracciamento non disponibili ('+e.message+'). Puoi usare il mouse.'}
+// la disposizione dei pannelli resta salvata
+try{if(!remoteViewer&&!_deskGotSharedState)for(const [n,x,y,w,h] of JSON.parse(localStorage.holo||'[]')) if(apps[n]){const p=open(n,x,y);p.style.width=w+'px';p.style.height=h+'px'}}catch{}
+setInterval(()=>{
+  const windows=[...document.querySelectorAll('.p')];
+  localStorage.holo=JSON.stringify(windows.map(p=>[p.dataset.n,p.offsetLeft,p.offsetTop,p.offsetWidth,p.offsetHeight]));
+  _publishDeskState();
+},500);
+let _statsError='';
+setInterval(async()=>{
+  if(Date.now()-phoneAt>2000) pcam.hidden=true;
+  document.getElementById('top').textContent=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  document.querySelectorAll('#clk').forEach(e=>e.textContent=new Date().toLocaleTimeString('it-IT'));
+  document.querySelectorAll('.p').forEach(p=>{if(p.t0){const n=(Date.now()-p.t0)/1000|0;p.querySelector('.tm').textContent=(n/60|0)+':'+String(n%60).padStart(2,'0')}});
+  const els=document.querySelectorAll('#st'); if(!els.length)return;
+  try{
+    const d=await (await holoRequest('stats')).json();
+    els.forEach(e=>e.innerHTML=Object.entries(d).map(([k,v])=>`<div class="g" style="--v:${v}"><span>${Math.round(v)}%<br>${k}</span></div>`).join(''));
+    _statsError='';
+  }catch(error){
+    if(_statsError!==error.message)els.forEach(e=>e.textContent=`Statistiche non disponibili (${error.message})`);
+    _statsError=error.message;
+  }
+},1000);
+</script>

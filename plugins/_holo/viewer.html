@@ -1,0 +1,22 @@
+<title>Holo Viewer</title><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#05020f;color:#cfe8ff;font:14px Bahnschrift,"DIN Alternate",sans-serif}.box{position:fixed;left:16px;top:16px;max-width:300px;padding:12px;border-left:2px solid #6a2bff;background:#12083099}</style>
+<div class="box"><b>Holo Viewer</b><div id="info">Trascina qui un file .glb o .stl</div><input type="file" id="file" accept=".glb,.stl"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import {THREE,stage} from './holo.js';
+import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import {STLLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/STLLoader.js';
+const {g}=stage(5);
+function show(root){
+  g.clear(); const meshes=[]; root.traverse(o=>o.isMesh&&meshes.push(o));
+  for(const m of meshes){m.material=new THREE.MeshBasicMaterial({color:0x4b2bd0,transparent:true,opacity:.2,depthWrite:false});
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry,15),new THREE.LineBasicMaterial({color:0x5ee7ff,transparent:true,opacity:.7})))}
+  const box=new THREE.Box3().setFromObject(root), k=2.6/Math.max(...box.getSize(new THREE.Vector3()).toArray());
+  const wrap=new THREE.Group(); root.position.sub(box.getCenter(new THREE.Vector3())); wrap.add(root); wrap.scale.setScalar(k); g.add(wrap);
+}
+async function load(f){ if(!f)return; try{const buf=await f.arrayBuffer();
+  if(/\.stl$/i.test(f.name)) show(new THREE.Mesh(new STLLoader().parse(buf))); else show((await new GLTFLoader().parseAsync(buf,'')).scene);
+  info.textContent=f.name}catch(e){info.textContent='File non leggibile (i .glb compressi non sono supportati): '+e.message}}
+show(new THREE.Mesh(new THREE.TorusKnotGeometry(1,.3,90,12)));
+file.onchange=()=>load(file.files[0]);
+addEventListener('dragover',e=>e.preventDefault()); addEventListener('drop',e=>{e.preventDefault();load(e.dataTransfer.files[0])});
+</script>

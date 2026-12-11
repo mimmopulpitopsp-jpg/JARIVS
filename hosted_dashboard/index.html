@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>JARVIS Remote</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <p class="eyebrow">JARVIS · REMOTE</p>
+        <h1>Accesso</h1>
+      </header>
+
+      <section id="auth-panel" class="panel">
+        <p id="auth-status" class="muted">Accedi. Gli account standard vengono creati tramite invito.</p>
+        <form id="auth-form">
+          <label>Email<input id="email" type="email" autocomplete="username" required></label>
+          <label>Password<input id="password" type="password" autocomplete="current-password" minlength="12" required></label>
+          <div class="actions">
+            <button type="submit" id="login-button">Accedi</button>
+          </div>
+        </form>
+        <p id="auth-message" class="message" aria-live="polite"></p>
+      </section>
+
+      <section id="account-panel" class="panel" hidden>
+        <div class="account-row">
+          <div>
+            <p class="muted">Connesso come</p>
+            <strong id="account-email"></strong>
+          </div>
+          <button type="button" class="secondary" id="logout-button">Esci</button>
+        </div>
+        <button type="button" class="secondary" id="site-qr-button">Mostra QR del sito</button>
+        <img id="site-qr" alt="QR code per aprire il portale JARVIS" hidden>
+        <p id="site-qr-message" class="message" aria-live="polite"></p>
+        <p id="account-role" class="muted"></p>
+        <div id="admin-mfa" hidden>
+          <h2>Proteggi l’account admin</h2>
+          <p class="muted">Configura un’app di autenticazione prima di usare le funzioni admin.</p>
+          <button type="button" id="mfa-button">Configura / verifica MFA</button>
+          <div id="mfa-setup" hidden>
+            <img id="mfa-qr" alt="QR code MFA">
+            <p id="mfa-secret" class="muted"></p>
+            <label>Codice di verifica<input id="mfa-code" inputmode="numeric" autocomplete="one-time-code"></label>
+            <button type="button" id="mfa-verify">Verifica</button>
+          </div>
+          <p id="mfa-message" class="message" aria-live="polite"></p>
+        </div>
+        <div id="invite-panel" hidden>
+          <h2>Invita un utente</h2>
+          <form id="invite-form">
+            <label>Email<input id="invite-email" type="email" required></label>
+            <button type="submit">Invia invito</button>
+          </form>
+          <p id="invite-message" class="message" aria-live="polite"></p>
+        </div>
+        <section id="remote-panel" hidden>
+          <h2>Controllo remoto admin</h2>
+          <p class="muted">Solo admin con MFA. Screenshot e comandi raggiungono il PC JARVIS collegato; non condividere questo account.</p>
+          <form id="remote-chat-form">
+            <label for="remote-chat-input">Chiedi a JARVIS sul PC (es. “apri Blocco note”)</label>
+            <textarea id="remote-chat-input" maxlength="1000" required></textarea>
+            <button type="submit">Invia al PC</button>
+          </form>
+          <div class="remote-actions">
+            <button type="button" class="secondary" id="remote-screen-button">Aggiorna schermo</button>
+            <button type="button" class="secondary" id="remote-wake-button">Attiva JARVIS</button>
+            <button type="button" class="secondary" id="remote-sleep-button">Metti in pausa</button>
+          </div>
+          <div class="remote-actions">
+            <button type="button" class="secondary" id="remote-volume-button">Leggi volume</button>
+            <button type="button" class="secondary" id="remote-mute-button">Muto</button>
+            <input id="remote-volume" type="range" min="0" max="100" value="50" aria-label="Volume PC">
+            <button type="button" id="remote-volume-set">Applica volume</button>
+          </div>
+          <div class="remote-actions">
+            <button type="button" class="secondary" id="remote-restart-button">Riavvia PC</button>
+            <button type="button" class="secondary" id="remote-shutdown-button">Spegni PC</button>
+          </div>
+          <p id="remote-message" class="message" aria-live="polite"></p>
+          <img id="remote-screen" alt="Schermo del PC controllato; clicca un punto per fare clic" hidden>
+        </section>
+        <section id="chat-panel">
+          <div class="account-row">
+            <h2>Le tue chat</h2>
+            <button type="button" id="new-chat">Nuova chat</button>
+          </div>
+          <select id="conversation-list" aria-label="Seleziona chat"></select>
+          <div id="messages" class="messages" aria-live="polite"></div>
+          <form id="chat-form">
+            <label for="chat-input">Messaggio</label>
+            <textarea id="chat-input" maxlength="4000" required></textarea>
+            <button type="submit">Invia a JARVIS</button>
+          </form>
+          <p id="chat-message" class="message" aria-live="polite"></p>
+        </section>
+        <p class="muted">La sessione resta su questo dispositivo fino al logout. Non salviamo password o audio; le chat testuali sono private per account.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
