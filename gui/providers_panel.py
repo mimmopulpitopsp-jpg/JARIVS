@@ -155,7 +155,7 @@ class ProvidersOverlay(_HudOverlay):
         outer.setContentsMargins(22, 18, 22, 18)
         outer.setSpacing(10)
 
-        title = QLabel("🔌  ENGINE  &  PROVIDERS")
+        title = QLabel("Motori e provider")
         title.setFont(hud_font(13, QFont.Weight.Bold))
         title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
         outer.addWidget(title)
@@ -174,13 +174,13 @@ class ProvidersOverlay(_HudOverlay):
         self._mode = get_provider_mode()
         cards = QHBoxLayout(); cards.setSpacing(10)
         self._card_gemini = self._mode_card(
-            "☁  GEMINI LIVE",
+            "Gemini Live",
             "One connection carries your voice, its voice, the transcript and "
             "the tools together. The fastest option — about half a second to "
             "the first word.",
             "gemini")
         self._card_local = self._mode_card(
-            "🖥  MY OWN SETUP",
+            "Configurazione personale",
             "Your choice of hearing, thinking and speaking. Can run entirely on "
             "this computer, with nothing leaving it. Slower: 1.5 to 4 seconds.",
             "pipeline")
@@ -626,9 +626,9 @@ class ProvidersOverlay(_HudOverlay):
         def fmt(entry, decl):
             label = entry["label"]
             if entry.get("local") is True:
-                label = f"🖥  {label}"
+                label = f"PC   {label}"
             elif entry.get("local") is False:
-                label = f"☁  {label}"
+                label = f"Cloud   {label}"
             else:
                 label = f"    {label}"
             note = entry.get("note") or ""
@@ -842,8 +842,8 @@ class ProvidersOverlay(_HudOverlay):
         sid = self._sidecar
 
         def fmt(entry, _decl):
-            mark = "🖥" if entry.get("local") else (
-                "☁" if entry.get("local") is False else "  ")
+            mark = "PC" if entry.get("local") else (
+                "Cloud" if entry.get("local") is False else "  ")
             return f"{mark}  Fall back to {entry['label']}"
 
         self._sidecar_combo = self._service_combo(
@@ -882,7 +882,7 @@ class ProvidersOverlay(_HudOverlay):
         whole source file at a time. Whatever is picked is tried FIRST for code,
         with Gemini behind it, so a service having a bad day still produces a
         project instead of nothing."""
-        head = self._label("🛠  CODING", 9, C.PRI, bold=True)
+        head = self._label("Programmazione", 9, C.PRI, bold=True)
         w, lay = self._box([head])
         lay.addWidget(self._label(
             "The model that plans, writes and fixes projects when you ask the "
@@ -892,15 +892,15 @@ class ProvidersOverlay(_HudOverlay):
         sid = self._coding
 
         def fmt(entry, _decl):
-            mark = "🖥" if entry.get("local") else (
-                "☁" if entry.get("local") is False else "  ")
+            mark = "PC" if entry.get("local") else (
+                "Cloud" if entry.get("local") is False else "  ")
             star = "   ★ recommended" if entry.get("id") == "minimax" else ""
             return f"{mark}  Code with {entry['label']}{star}"
 
         self._coding_combo = self._service_combo(
             "llm", ("Same as background requests", ""), fmt)
         self._coding_combo.insertItem(
-            1, "☁  Gemini — Google text models", "gemini")
+            1, "Gemini — Google text models", "gemini")
         # The sponsor's model sits directly under the default, where it is the
         # first real choice anybody sees — not buried twelfth in the list.
         for i in range(self._coding_combo.count()):

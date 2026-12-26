@@ -133,6 +133,7 @@ def _hud_with_trays(canvas, system, journal):
 
 class MainWindow(QMainWindow):
     _caption_sig    = pyqtSignal(str)
+    _scene_sig      = pyqtSignal(dict)
     _log_sig        = pyqtSignal(str)
     _state_sig      = pyqtSignal(str)
     _content_sig    = pyqtSignal(str, str)   # (title, text) — thread-safe content display
@@ -314,7 +315,7 @@ class MainWindow(QMainWindow):
         # Muted is the default and the button says so, because a soundtrack
         # talking over JARVIS is the one way this feature could make the
         # assistant worse rather than better.
-        self._video_mute_btn = _vid_btn("🔇  SOUND OFF")
+        self._video_mute_btn = _vid_btn("Audio spento")
         self._video_mute_btn.clicked.connect(self._toggle_video_mute)
         _vid_hdr.addWidget(self._video_mute_btn)
 
@@ -420,6 +421,10 @@ class MainWindow(QMainWindow):
         from gui.dashboard import Dashboard
         self.board = Dashboard(self)
         self.board.install(self._hud_cam_stack)
+        self._day = False
+        self._immersive = False
+        self._reveal_timer = QTimer(self,interval=100)
+        self._reveal_timer.timeout.connect(self._poll_pointer)
         self._center_split.addWidget(_hud_with_trays(
             self._hud_cam_stack, self._system_tray, self._right_panel))
         self._center_split.addWidget(self._content_panel)
@@ -429,15 +434,32 @@ class MainWindow(QMainWindow):
         self._center_split.setCollapsible(0, False)
         self._center_split.splitterMoved.connect(lambda *_a: self._update_connectors())
         self._hud_cam_stack.currentChanged.connect(lambda *_a: self._update_connectors())
-        root.addWidget(self._center_split, 1)
-        self._center_split.lower()
+        from gui.personal import Personal
+        from gui.report import Report
+        self.workspace = QStackedWidget()
+        self.workspace.addWidget(self._center_split)
+        self.agent = Personal(self)
+        self.report = Report(self)
+        self.workspace.addWidget(self.report)
+        self.workspace.addWidget(self.agent)
+        root.addWidget(self.workspace, 1)
+        self.workspace.lower()
+        self._hud_cam_stack.currentChanged.connect(lambda _: self._workspace("home"))
         from gui.transcript import Transcript
         self._caption = Transcript()
         self._caption_sig.connect(self._caption.stream)
+        self._caption_sig.connect(self.hud.describe)
+        self._scene_sig.connect(self._visualize)
         self._log._sig.connect(self._show_caption)
         root.addWidget(self._caption)
-        root.addWidget(self._cmd_panel, alignment=Qt.AlignmentFlag.AlignHCenter)
+        from gui.studio import Highlights
+        self.highlights = Highlights(self)
+        root.addWidget(self.highlights)
+        root.addSpacing(14)
+        root.addWidget(self._cmd_panel)
         root.addWidget(self._build_footer())
+        self._dock.hide()
+        self._tools.toggled.connect(self._toggle_tools)
         self._sync_scene()
 
         # Quick-access drawer (floating overlay, built after central widget layout is done)
@@ -815,7 +837,7 @@ class MainWindow(QMainWindow):
     def _sync_video_mute_btn(self) -> None:
         out = self._video_sound_out if self._video_split else self._video_audio
         muted = bool(out and out.isMuted())
-        self._video_mute_btn.setText("🔇  SOUND OFF" if muted else "🔊  SOUND ON")
+        self._video_mute_btn.setText("Audio spento" if muted else "Audio attivo")
 
     def _toggle_video_mute(self) -> None:
         out = self._video_sound_out if self._video_split else self._video_audio
@@ -1233,10 +1255,55 @@ class MainWindow(QMainWindow):
             self._log.append_log(f"ERR: Shortcut failed — {e}")
 
     def _toggle_fullscreen(self):
-        if self.isFullScreen():
-            self.showNormal()
+        if self._immersive:
+            self._set_immersive(False)
+            if getattr(self,"_previous_max",False):
+                self.showMaximized()
+            else:
+                self.showNormal()
         else:
+            self._previous_max = self.isMaximized()
+            self._workspace("home")
+            self._tools.setChecked(False)
+            self._close_controls()
+            self._close_setup()
             self.showFullScreen()
+            self._set_immersive(True)
+
+    def _set_immersive(self, on):
+        if self._immersive == on:
+            return
+        from PyQt6.QtGui import QCursor
+        self._immersive = self.hud.immersive = on
+        root=self.centralWidget().layout()
+        self.navigation.setVisible(not on)
+        self._fs_btn.setToolTip("Esci dalla modalità immersiva  [F11]" if on else "Modalità immersiva  [F11]")
+        if on:
+            for widget in (self._header,self._cmd_panel):
+                root.removeWidget(widget)
+                widget.raise_()
+            self._pointer=QCursor.pos()
+            self._show_until=time.monotonic()+2.3
+            self._reveal_timer.start()
+        else:
+            self._reveal_timer.stop()
+            root.insertWidget(0,self._header)
+            root.insertWidget(root.indexOf(self._dock),self._cmd_panel)
+            self._header.show()
+            self._cmd_panel.show()
+        self._fit_side_columns()
+
+    def _poll_pointer(self):
+        from PyQt6.QtGui import QCursor
+        pos=QCursor.pos()
+        if pos!=self._pointer:
+            self._show_until=time.monotonic()+2.3
+            self._pointer=pos
+        show=(time.monotonic()<self._show_until or self._tools.isChecked() or
+              bool(self._input.text()) or self._header.underMouse() or self._cmd_panel.underMouse())
+        self._header.setVisible(show)
+        self._cmd_panel.setVisible(show)
+
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -1293,38 +1360,41 @@ class MainWindow(QMainWindow):
         self._update_connectors()
 
     def _build_header(self) -> QWidget:
-        from gui.glass import Button, Emblem, Selector
+        from gui.glass import Button, Selector
+        from gui.studio import Sidebar, Key, date_line
+        self.navigation = Sidebar(self)
         self._header = QWidget()
-        self._header.setFixedHeight(82)
-        row = QGridLayout(self._header)
-        row.setContentsMargins(24, 14, 24, 10)
-        row.setColumnStretch(0, 1)
-        row.setColumnStretch(2, 1)
-        brand = QHBoxLayout()
-        brand.addWidget(Emblem())
-        self._title_lbl = QLabel(self._assistant_name.upper())
-        self._title_lbl.setFont(px_font(18, QFont.Weight.DemiBold, spacing=2.6))
-        self._title_lbl.setStyleSheet(f"color: {C.WHITE}")
-        self._title_lbl.setToolTip(self._subtitle(self._assistant_name))
-        brand.addWidget(self._title_lbl)
-        brand.addStretch()
-        row.addLayout(brand, 0, 0)
+        row = QHBoxLayout(self._header)
+        row.setContentsMargins(0,0,0,0)
+        row.setSpacing(6)
+        self._collapse = Key("collapse","Riduci o espandi la barra laterale",self._fold)
+        row.addWidget(self._collapse)
+        self.heading = QLabel("Assistente")
+        self.heading.setFont(px_font(19,QFont.Weight.DemiBold))
+        self.heading.setStyleSheet("color:#f8f8fa")
+        row.addWidget(self.heading)
+        row.addStretch()
+        self._top_clock = QLabel(date_line())
+        self._top_clock.setFont(px_font(13))
+        self._top_clock.setStyleSheet("color:#a7a7ac")
+        row.addWidget(self._top_clock)
+        row.addSpacing(10)
         self._selector = Selector()
         self._selector.picked.connect(self._choose_scene)
-        row.addWidget(self._selector, 0, 1, Qt.AlignmentFlag.AlignCenter)
-        remote = Button("plug", "Remote", 112)
-        remote.clicked.connect(self._open_remote)
-        remote.setToolTip("Jarvis Home · Cloud e PC")
-        row.addWidget(remote, 0, 2, Qt.AlignmentFlag.AlignRight)
-
+        self._tools = Key("tune","Strumenti e voce  [Ctrl+,]",check=True)
+        self._fs_btn = Key("full","Modalità immersiva  [F11]",self._toggle_fullscreen)
+        row.addWidget(Key("device","Collega un dispositivo",self._open_remote))
+        row.addWidget(self._tools)
+        row.addWidget(self._fs_btn)
+        QShortcut(QKeySequence("Ctrl+,"), self).activated.connect(self._tools.click)
         # These controls float over the canvas; opening a tray never moves the orb.
         host = self.centralWidget()
-        self._system_btn = Button("chip", "Sistema", 108)
-        self._home_sleep = Button("sleep", "Sleep", 100)
+        self._system_btn = Button("chip", "Sistema", 108, plain=True)
+        self._home_sleep = Button("sleep", "Riposo", 100, plain=True)
         self._home_sleep.clicked.connect(self._tap_wake_manual)
         self._home_sleep.setToolTip("Metti Jarvis a riposo")
-        self._journal_btn = Button("chat", "Registro", 108)
-        self._activity_btn = Button("history", "Attività", 114)
+        self._journal_btn = Button("chat", "Registro", 108, plain=True)
+        self._activity_btn = Button("history", "Attività", 114, plain=True)
         for button in (self._system_btn, self._home_sleep, self._journal_btn, self._activity_btn):
             button.setParent(host)
         for button in (self._system_btn, self._journal_btn):
@@ -1334,11 +1404,64 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Shift+A"), self).activated.connect(self._open_activity)
         return self._header
 
+    def _fold(self):
+        self.navigation.folded = not self.navigation.folded
+        self._fit_side_columns()
+
+    def _workspace(self, key):
+        from core import inputlock
+        if inputlock.held():
+            key = "home"
+        if self._immersive and key!="home":
+            self._set_immersive(False)
+        self._day = key == "day"
+        index = ("home","report","agent").index("home" if self._day else key)
+        if not self._day:
+            self._system_btn.setChecked(False)
+            self._journal_btn.setChecked(False)
+        if self.workspace.currentIndex()==1 and index==0:
+            self.hud.clear_scene()
+            self.hud.sculpture.last = self.report.sculpture.last
+            self.hud.sculpture.target = None
+        self.navigation.select(key)
+        self.heading.setText(self.navigation.names[key])
+        self.workspace.setCurrentIndex(index)
+        for button in (self._system_btn,self._journal_btn,self._activity_btn,self._home_sleep):
+            button.setVisible(self._day)
+        if index:
+            self._close_setup()
+            self._close_controls()
+        self._selector.setVisible(index == 0)
+        if key == "report":
+            self.report.begin()
+        self._fit_side_columns()
+
+    def _toggle_tools(self, visible):
+        if not visible:
+            self._close_setup()
+            self._close_controls()
+        self._dock.setVisible(visible)
+        self._fit_side_columns()
+
+    def _visualize(self, scene):
+        from core import inputlock
+        if inputlock.held():
+            return
+        if scene["kind"] == "report":
+            if self.report.isVisible():
+                return
+            self._workspace("report")
+            return
+        if self.workspace.currentIndex()==0 and self._hud_cam_stack.currentWidget() is self.hud:
+            self.hud.present(scene)
+
     def _sync_scene(self):
         self._selector.select(self.hud.active_style)
         self.hud.update()
 
     def _choose_scene(self, name):
+        self.hud.clear_scene()
+        self._workspace("home")
         if LOOK.get("orb") == name:
             self._sync_scene()
         else:
@@ -1348,22 +1471,37 @@ class MainWindow(QMainWindow):
         speaker, _, content = text.partition(":")
         if speaker.strip().lower() not in ("you", "jarvis", self._assistant_name.lower(), "err"):
             return
-        self._caption.display(content, speaker.strip().lower() not in ("you", "err"))
+        reply = speaker.strip().lower() not in ("you", "err")
+        self._caption.display(content,reply)
+        if reply:
+            self.hud.describe(content)
+        elif speaker.strip().lower() == "you":
+            from plugins.visual_scene import requests_report
+            if requests_report(content) and not self._current_file:
+                self._visualize({"kind":"report"})
 
     def _tick_clock(self):
+        from core import inputlock
+        from gui.studio import date_line
+        self._top_clock.setText(date_line()+"     "+time.strftime("%H:%M"))
+        if inputlock.held() and self.hud.scene:
+            self.hud.clear_scene()
+        if (self.workspace.currentIndex() or self._day) and inputlock.held():
+            self._workspace("home")
         if getattr(self,"_speaker_name",""):
             from core import inputlock
             if self._muted or inputlock.held():
                 self._show_speaker("")
         self.board.left.update()
+        self._sync_highlights()
         if self.wake_get_state:
             self._sync_home_sleep(self._wake_state()["awake"])
 
     def _sync_home_sleep(self, awake):
-        label = "Sleep" if awake else "Wake"
+        label = "Riposo" if awake else "Sveglia"
         if self._home_sleep.text() != label:
             self._home_sleep.setText(label)
-            self._home_sleep.set_look(label.lower(), label, None)
+            self._home_sleep.set_look("sleep" if awake else "wake", label, None)
             self._home_sleep.setToolTip("Metti Jarvis a riposo" if awake else "Risveglia Jarvis")
 
     @staticmethod
@@ -1395,28 +1533,58 @@ class MainWindow(QMainWindow):
             journal = self._right_panel.isHidden() and self._journal_btn.isChecked()
             self._system_tray.setVisible(self._system_btn.isChecked())
             self._system_tray.setFixedWidth(self._left_panel.width()+12)
-            self._cmd_panel.setFixedWidth(min(482, W - 90))
+
+            for control in (self._system_btn,self._journal_btn,self._activity_btn,self._home_sleep):
+                control.setVisible(self._day)
+
+            self._top_clock.setVisible(W >= 900)
             self._right_panel.setVisible(self._journal_btn.isChecked())
             if opening:
                 enter_panel(self._system_tray,"left")
             if journal:
                 enter_panel(self._right_panel,"right")
             if hasattr(self, "board"):
-                self.board.left.setVisible(not self._system_btn.isChecked())
-                self.board.right.setVisible(not self._journal_btn.isChecked())
+                self.board.left.setVisible(self._day and not self._system_btn.isChecked())
+                self.board.right.setVisible(self._day and not self._journal_btn.isChecked())
             # Keep controls inside the visible TV area, even with overscan.
             inset = max(0, round(W*.035)-24) if self.isFullScreen() else 0
             edge = max(0, round(self.height()*.035)-10) if self.isFullScreen() else 0
-            self.centralWidget().layout().setContentsMargins(inset, edge, inset, edge)
             compact = self.height() < 760
-            self._header.setFixedHeight(64 if compact else 82)
-            self._dock.setFixedHeight(62 if compact else 74)
+            gap = 14 if W<1090 else 26
+            left = inset + self.navigation.fit(W,self.height(),inset,edge) + gap
+            self.centralWidget().layout().setContentsMargins(left,edge,inset+gap,edge+gap)
+            self._collapse.setVisible(W>=1090 and not self._immersive)
+            self._header.setFixedHeight((58 if compact else 74) + (26 if self.isFullScreen() else 0))
+            self._header.layout().setContentsMargins(0,26 if self.isFullScreen() else 0,0,0)
+            self._dock.setFixedHeight(58 if compact else 68)
+            self.hud.overview = self._day
+            self.hud.update()
+            self._sync_highlights()
+            if self._immersive:
+                self.centralWidget().layout().setContentsMargins(0,0,0,70)
+                self._header.setGeometry(24,0,W-48,self._header.height())
+                width=min(W-56,780)
+                height=self._cmd_panel.sizeHint().height()
+                self._cmd_panel.setGeometry((W-width)//2,self.height()-height-18,width,height)
             y = edge + self._header.height() + 6
-            self._system_btn.move(inset + 24, y)
-            self._home_sleep.move(inset + 140, y)
-            self._journal_btn.move(W - inset - 132, y)
-            self._activity_btn.move(W - inset - 254, y)
+            self._system_btn.move(left+4, y)
+            self._home_sleep.move(left+116, y)
+            self._journal_btn.move(W-inset-gap-112, y)
+            self._activity_btn.move(W-inset-gap-232, y)
         QTimer.singleShot(0, self._update_connectors)
+
+    def _sync_highlights(self):
+        if not hasattr(self, "highlights"):
+            return
+        home = self.workspace.currentIndex()==0 and not self._day and self._hud_cam_stack.currentIndex()==0
+        clear = self._content_panel.isHidden() and self._quiz_panel.isHidden()
+        free = self.height() - (0 if self._dock.isHidden() else 68) - (72 if self.isFullScreen() else 0)
+        self.highlights.setFixedHeight(max(126,min(168,int(free*.18))))
+        self.highlights.setVisible(home and clear and free>=662 and not self._immersive)
+        self.hud.studio = self._caption.home = home and clear
+        self._caption.immersive=self._immersive
+        self._caption.setFixedHeight(72 if self.hud.studio else 50)
+        self._caption.update()
 
     def _refresh_identity_rows(self) -> None:
         """Engine and voice, read from config — on start and whenever they change."""
@@ -1679,6 +1847,8 @@ class MainWindow(QMainWindow):
         if bool(pending) != getattr(self, "_pending_approval", False):
             self._pending_approval = bool(pending)
             self._activity_btn.setProperty("waiting", bool(pending))
+            self.navigation.activity.setProperty("waiting",bool(pending))
+            self.navigation.activity.update()
             from gui.activity import reveal
             reveal(self._activity_btn)
         if getattr(self, "_tasks_stack", None) is not None and self._tasks_stack.currentIndex() == 1:
@@ -1745,9 +1915,10 @@ class MainWindow(QMainWindow):
         comm.body.addWidget(self._log)
         lay.addWidget(comm, stretch=1)
 
-        self._cmd_panel = Glass(31)
+        from gui.studio import Composer
+        self._cmd_panel = Composer()
         command = QVBoxLayout(self._cmd_panel)
-        command.setContentsMargins(6, 4, 6, 4)
+        command.setContentsMargins(9, 9, 10, 9)
         self._file_hint = QLabel()
         self._file_hint.setTextFormat(Qt.TextFormat.PlainText)
         self._file_hint.setFont(px_font(11))
@@ -1763,12 +1934,12 @@ class MainWindow(QMainWindow):
         self._drop_zone.cleared.connect(self._clear_attachment)
         row.addWidget(self._drop_zone)
         self._input = QLineEdit()
-        self._input.setPlaceholderText("Chiedi a JARVIS…")
+        self._input.setPlaceholderText("Scrivi a Jarvis…")
         self._input.setFont(px_font(15))
         self._input.setStyleSheet(f"background: transparent; color: {C.WHITE}; border: 0; selection-background-color: {C.BORDER_A}")
         self._input.returnPressed.connect(self._send)
         row.addWidget(self._input, 1)
-        self._mute_btn = Button("mic", "PC", width=78)
+        self._mute_btn = Button("mic", plain=True)
         self._style_mute_btn()
         self._mute_btn.clicked.connect(self._toggle_mute)
         self._interrupt_btn = Button("stop", plain=True)
@@ -1810,8 +1981,10 @@ class MainWindow(QMainWindow):
         title.setFixedHeight(29)
         lay.addWidget(title)
 
-        def _btn(text, slot):
+        from gui.notch import glyph
+        def _btn(text, symbol, slot):
             b = QPushButton(text)
+            b.setIcon(glyph(symbol))
             b.setFixedHeight(32)
             b.setFont(px_font(13, QFont.Weight.Medium))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1825,21 +1998,21 @@ class MainWindow(QMainWindow):
             line.setStyleSheet(f"background:{C.BORDER}")
             lay.addWidget(line)
 
-        _btn("Personalizza assistente", self._open_customize)
-        _btn("Dispositivi audio", self._open_audio_devices)
-        _btn("Profili vocali", self._open_speakers)
-        _btn("File del notch", self._open_shelf)
-        _btn("Memoria", self._open_memory_panel)
-        _btn("Motori e provider", self._open_providers)
+        _btn("Personalizza assistente", "agent", self._open_customize)
+        _btn("Dispositivi audio", "speaker", self._open_audio_devices)
+        _btn("Profili vocali", "mic", self._open_speakers)
+        _btn("File del notch", "File", self._open_shelf)
+        _btn("Memoria", "memory", self._open_memory_panel)
+        _btn("Motori e provider", "Sistema", self._open_providers)
         divider()
-        _btn("Plugin", self._open_plugin_manager)
-        _btn("Impostazioni plugin", self._open_plugin_settings)
-        _btn("Controllo remoto", self._open_remote)
-        _btn("Disconnetti remoto", self._disconnect_remote)
+        _btn("Plugin", "plug", self._open_plugin_manager)
+        _btn("Impostazioni plugin", "tune", self._open_plugin_settings)
+        _btn("Controllo remoto", "device", self._open_remote)
+        _btn("Disconnetti remoto", "close", self._disconnect_remote)
         divider()
-        self._autostart_btn = _btn("", self._toggle_autostart)
-        _btn("Crea collegamento sul desktop", self._create_desktop_shortcut)
-        _btn("PIN di sblocco", self._set_unlock_pin)
+        self._autostart_btn = _btn("", "play", self._toggle_autostart)
+        _btn("Crea collegamento sul desktop", "arrow", self._create_desktop_shortcut)
+        _btn("PIN di sblocco", "lock", self._set_unlock_pin)
 
         w.adjustSize()
         return w
@@ -1847,7 +2020,7 @@ class MainWindow(QMainWindow):
     def _build_controls_drawer(self) -> QWidget:
         self._BTN_DIM = btn_css("dim")
         """The switches that get flicked every day, in their own panel."""
-        w = HoloPanel("CONTROLS", "", parent=self.centralWidget())
+        w = HoloPanel("Controlli", "", parent=self.centralWidget())
         w.setObjectName("QuickDrawer")
         w.hide()
         lay = w.body
@@ -1862,7 +2035,7 @@ class MainWindow(QMainWindow):
             lay.addWidget(button)
             return button
 
-        fs_btn = _row(QPushButton("⛶  FULLSCREEN  [F11]"), self._BTN_DIM)
+        fs_btn = _row(QPushButton("Schermo intero   [F11]"), self._BTN_DIM)
         fs_btn.clicked.connect(self._toggle_fullscreen)
 
         self._brief_btn = _row(QPushButton())
@@ -1873,7 +2046,7 @@ class MainWindow(QMainWindow):
         self._wake_sleep_btn = _row(QPushButton())
         self._wake_sleep_btn.clicked.connect(self._tap_wake_manual)
         # Neutral until the real state lands from the background warm-up.
-        self._wake_btn.setText("🎙  WAKE WORD")
+        self._wake_btn.setText("Parola di attivazione")
         self._wake_btn.setStyleSheet(self._BTN_DIM)
         self._wake_sleep_btn.hide()
 
@@ -1995,18 +2168,18 @@ class MainWindow(QMainWindow):
         h = drawer.sizeHint().height()
         top_min = self._header.height() + 2 if hasattr(self, "_header") else 60
         if hasattr(self, "_dock"):
-            bottom = self._dock.mapTo(cw, QPoint(0, 0)).y() + 6
+            bottom = cw.height()-12 if self._dock.isHidden() else self._dock.mapTo(cw, QPoint(0, 0)).y() + 6
             top = max(top_min, bottom - h)
         else:
             top = top_min
         left = max(12, min(left, cw.width() - _W - 12))
-        drawer.setGeometry(left, top, _W, h)
+        drawer.setGeometry(left,max(4,min(top,cw.height()-h-6)),_W,min(cw.height()-8,h))
 
     def _position_quick_drawer(self):
         if hasattr(self, "_quick_drawer"):
             left = 12
             try:
-                left = self._drawer_btn.mapTo(self.centralWidget(), QPoint(0, 0)).x() - 8
+                left = self.navigation.geometry().right()+8
             except Exception:
                 pass
             self._place_drawer(self._quick_drawer, left)
@@ -2051,6 +2224,7 @@ class MainWindow(QMainWindow):
         w.add_header_widget(self._search_expand)
         dismiss.setToolTip("Chiudi")
         dismiss.clicked.connect(holder.hide)
+        dismiss.clicked.connect(self._sync_highlights)
         w.add_header_widget(dismiss)
 
         self._content_display = QTextEdit()
@@ -2074,6 +2248,8 @@ class MainWindow(QMainWindow):
 
     def _toggle_results(self):
         self._compact_results = not self._compact_results
+        self._content_display.setPlainText((self._short_results or self._full_results)
+                                           if self._compact_results else self._full_results)
         self._reveal_below_hud(self._content_panel, 118 if self._compact_results else 260)
 
     def _reveal_below_hud(self, panel: QWidget, want: int) -> None:
@@ -2083,15 +2259,17 @@ class MainWindow(QMainWindow):
         content panel a height of 0 while leaving it "visible", so the next
         search result, review or finished task landed in a panel nobody could
         see."""
+        self._workspace("home")
         resize_content = panel is self._content_panel
         if resize_content:
             compact = want == 118
-            self._result_card.setMaximumWidth(590 if compact else 16777215)
+            self._result_card.setMaximumWidth(554 if compact else 880 if self._search_active else 1070)
             self._search_expand.setVisible(getattr(self, "_search_active", False))
             self._result_card._place_header()
             self._content_display.setFont(px_font(12 if compact else 13))
-            panel.setMaximumHeight(118 if compact else 16777215)
+            panel.setMaximumHeight(112 if compact else 275 if self._search_active else 16777215)
         panel.show()
+        self._sync_highlights()
         split = self._center_split
         idx = split.indexOf(panel)
         sizes = split.sizes()
@@ -2108,6 +2286,7 @@ class MainWindow(QMainWindow):
         import time as _time
         # The panel opens below the head, so the head looks down at it. It is a
         # tiny thing that answers "did that land?" before you read a word.
+        self.hud.describe(str(title or ""), tool=True)
         self.hud.glance(0.0, -0.85, hold=1.3)
         # Only the app's own label is upper-cased ("NEWS — …"); what follows the
         # dash is a search or a name in the user's language, and str.upper()
@@ -2115,9 +2294,17 @@ class MainWindow(QMainWindow):
         label, dash, rest = str(title or "").partition(" — ")
         self._content_title_lbl.setText((label.upper() + dash + rest)[:48])
         self._content_ts_lbl.setText(_time.strftime("%H:%M:%S"))
-        self._search_active = self._compact_results = label.strip().casefold() in ("search", "ricerca", "web search")
-        if self._search_active and text.startswith("Search results for:") and dash:
-            text = text.partition("\n")[2].lstrip()
+        import re
+        title = str(title or "")
+        self._search_active = bool(re.match(r"^(?:(?:web )?search|ricerca|risultati)(?:\s|:|$)", title.strip(), re.I)
+                                   or text.startswith("Search results for:"))
+        self._compact_results = self._search_active
+        self._full_results = text
+        if self._search_active:
+            lines = [line.strip() for line in text.splitlines()
+                     if line.strip() and not re.match(r"\s*(?:Source|Fonte|Search results for)\s*:",line,re.I)]
+            self._short_results = "\n".join(lines) or "Espandi i risultati per consultare le fonti."
+            text = self._short_results or text
         self._content_display.setPlainText(text)
         self._content_display.moveCursor(
             self._content_display.textCursor().MoveOperation.Start
@@ -2533,30 +2720,27 @@ class MainWindow(QMainWindow):
             threading.Thread(target=self.on_text_command, args=(msg,), daemon=True).start()
 
     def _build_footer(self) -> QWidget:
-        from gui.glass import Button, Glass
+        from gui.glass import Button
         from memory.config_manager import get_voice_profile
         self._dock = QWidget()
         self._dock.setFixedHeight(74)
         row = QGridLayout(self._dock)
-        row.setContentsMargins(24, 8, 24, 10)
+        row.setContentsMargins(18, 7, 18, 9)
         row.setColumnStretch(0, 1)
         row.setColumnStretch(2, 1)
-        self._engine_chip = QLabel()
-        self._engine_chip.setFont(px_font(10, QFont.Weight.Medium, spacing=1.4))
-        self._engine_chip.setStyleSheet(f"color: {C.TEXT_DIM}")
-        row.addWidget(self._engine_chip, 0, 0)
+        row.addWidget(self._selector,0,0,Qt.AlignmentFlag.AlignLeft)
         self._refresh_status_strip()
-        nav = Glass(26)
+        nav = QWidget()
         bar = QHBoxLayout(nav)
         bar.setContentsMargins(7, 5, 7, 5)
         bar.setSpacing(4)
         for name, icon, tip, slot in (
-            ("_drawer_btn", "gear", "Impostazioni", self._toggle_drawer),
+
             ("_ctrl_btn", "sliders", "Controlli", self._toggle_controls),
             ("_look_btn", "look", "Aspetto", self._open_appearance),
             ("_plugins_btn", "plug", "Plugin", self._open_plugin_manager),
             ("_memory_btn", "brain", "Memoria", self._open_memory_panel),
-            ("_fs_btn", "expand", "Schermo intero  [F11]", self._toggle_fullscreen)):
+        ):
             button = Button(icon, width=46, plain=True)
             button.setToolTip(tip)
             button.setAccessibleName(tip)
@@ -2567,7 +2751,7 @@ class MainWindow(QMainWindow):
         row.addWidget(nav, 0, 1, Qt.AlignmentFlag.AlignCenter)
         sound = QHBoxLayout()
         sound.addStretch()
-        self._voice_btn = Button("wave", "JARVIS", width=108)
+        self._voice_btn = Button("wave", "JARVIS", width=108, plain=True)
         self._voice_btn.setCheckable(True)
         self._voice_btn.setChecked(get_voice_profile())
         self._voice_btn.setText("JARVIS" if self._voice_btn.isChecked() else "Naturale")
@@ -2998,17 +3182,17 @@ class MainWindow(QMainWindow):
         _on, _off = btn_css("on"), btn_css("off")
         self._wake_btn.setEnabled(True)
         if not st["ready"]:
-            self._wake_btn.setText("⬇  WAKE WORD: DOWNLOAD")
+            self._wake_btn.setText("Scarica parola di attivazione")
             self._wake_btn.setStyleSheet(_off)
             self._wake_sleep_btn.hide()
         elif st["enabled"]:
-            self._wake_btn.setText("🎙  WAKE WORD: ON")
+            self._wake_btn.setText("Parola di attivazione attiva")
             self._wake_btn.setStyleSheet(_on)
             self._wake_sleep_btn.show()
-            self._wake_sleep_btn.setText("😴  SLEEP NOW" if st["awake"] else "👂  WAKE NOW")
+            self._wake_sleep_btn.setText("Vai a riposo" if st["awake"] else "Risveglia Jarvis")
             self._wake_sleep_btn.setStyleSheet(_off)
         else:
-            self._wake_btn.setText("🎙  WAKE WORD: OFF")
+            self._wake_btn.setText("Parola di attivazione spenta")
             self._wake_btn.setStyleSheet(_off)
             self._wake_sleep_btn.hide()
 
@@ -3020,8 +3204,8 @@ class MainWindow(QMainWindow):
         from memory.config_manager import get_push_to_talk_enabled
 
         ptt = get_push_to_talk_enabled()
-        self._ptt_btn.setText(f"🎚  PUSH-TO-TALK: {chord_label()}" if ptt
-                              else "🎚  PUSH-TO-TALK: OFF")
+        self._ptt_btn.setText(f"Premi per parlare   {chord_label()}" if ptt
+                              else "Premi per parlare disattivato")
         self._ptt_btn.setStyleSheet(btn_css("on" if ptt else "off"))
         self._ptt_btn.setToolTip(
             "Microphone stays closed until you hold the key — nothing is sent "
@@ -3029,7 +3213,7 @@ class MainWindow(QMainWindow):
             else "Hold a key to talk instead of streaming the mic continuously.")
 
     def _refresh_hud_btn(self):
-        names = {"brain": "Sfera", "plasma": "Plasma", "vortice": "Vortice"}
+        names = {"brain": "Sfera", "plasma": "Flusso", "vortice": "Vortice"}
         self._hud_btn.setText("Scena   ·   " + names.get(LOOK.get("orb"), "Plasma"))
         self._hud_btn.setStyleSheet(btn_css("choice"))
         self._hud_btn.setToolTip("Cambia scena")
@@ -3102,7 +3286,7 @@ class MainWindow(QMainWindow):
         st = self._wake_state()
         if not st["ready"]:
             # First time: download openwakeword + model in a worker thread.
-            self._wake_btn.setText("⬇  DOWNLOADING… (one-time)")
+            self._wake_btn.setText("Scaricamento in corso…")
             self._wake_btn.setEnabled(False)
             def _work():
                 try:
@@ -3142,7 +3326,7 @@ class MainWindow(QMainWindow):
     def _update_brief_btn(self, enabled: bool):
         if not hasattr(self, '_brief_btn'):
             return
-        self._brief_btn.setText("☀  MORNING BRIEF: ON" if enabled else "☀  MORNING BRIEF: OFF")
+        self._brief_btn.setText("Riepilogo mattutino attivo" if enabled else "Riepilogo mattutino spento")
         self._brief_btn.setStyleSheet(btn_css("on" if enabled else "off"))
 
     def _open_customize(self):
@@ -3437,6 +3621,7 @@ class MainWindow(QMainWindow):
     # ────────────────────────────────────────────────────────────────────────────
 
     def _do_interrupt(self):
+        self.hud.clear_scene()
         if self.on_interrupt:
             self.on_interrupt()
 
@@ -3463,7 +3648,7 @@ class MainWindow(QMainWindow):
     def _style_mute_btn(self):
         state = "spento" if self._muted else "attivo"
         action = "Attiva" if self._muted else "Disattiva"
-        self._mute_btn.setText("PC off" if self._muted else "PC")
+        self._mute_btn.setText("")
         self._mute_btn.set_look("mic_off" if self._muted else "mic",
                                 f"Microfono PC {state}", "MUTED_C" if self._muted else "GREEN")
         self._mute_btn.setToolTip(f"{action} il microfono del PC [F4]. Stanza resta indipendente.")
@@ -3471,14 +3656,26 @@ class MainWindow(QMainWindow):
 
     def _send(self):
         txt = self._input.text().strip()
-        if not txt: return
+        from core import inputlock
+        if not txt or inputlock.held(): return
         self._input.clear()
+        from plugins.visual_scene import requests_report
+        if not self._current_file and (requests_report(txt) or txt.casefold() in ("agente", "oggi")):
+            self._workspace({"agente":"agent", "oggi":"day"}.get(txt.casefold(),"report"))
+            return
+        if not self._current_file and txt.casefold().startswith("idea ") and len(txt)>5:
+            self._workspace("agent")
+            self.agent.idea.setText(txt[5:])
+            self.agent.save()
+            return
         self._log.append_log(f"You: {txt}")
         if self.on_text_command:
             threading.Thread(target=self.on_text_command, args=(txt,), daemon=True).start()
 
     def _apply_state(self, state: str):
         self.hud.state    = state
+        if state == "SLEEPING":
+            self.hud.clear_scene()
         self.hud.speaking = (state == "SPEAKING")
         if hasattr(self, "_state_chip"):
             self._state_chip.set_state(state)

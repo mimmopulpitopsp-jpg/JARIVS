@@ -86,6 +86,8 @@ class _SysMetrics:
     def __init__(self):
         self.cpu  = 0.0
         self.mem  = 0.0
+        self.download = self.upload = 0.
+        self.battery = None
         self.net  = 0.0   
         self.gpu  = -1.0  
         self.tmp  = -1.0  
@@ -143,6 +145,7 @@ class _SysMetrics:
         nc  = psutil.net_io_counters()
         now = time.time()
         dt  = now - self._last_net_t
+        sent = recv = 0.
         if dt > 0:
             sent = (nc.bytes_sent - self._last_net.bytes_sent) / dt
             recv = (nc.bytes_recv - self._last_net.bytes_recv) / dt
@@ -152,6 +155,10 @@ class _SysMetrics:
         self._last_net   = nc
         self._last_net_t = now
 
+        try:
+            battery = psutil.sensors_battery()
+        except (AttributeError, OSError, RuntimeError, NotImplementedError):
+            battery = None
         # GPU and temperature change slowly and are the most expensive probes
         # (NVML / WMI) — refresh them every 3rd cycle (~6 s) instead of every
         # cycle, reusing the previous reading in between.
@@ -167,6 +174,9 @@ class _SysMetrics:
             self.cpu = cpu
             self.mem = mem
             self.net = net
+            self.download = max(0.,recv/1048576)
+            self.upload = max(0.,sent/1048576)
+            self.battery = battery
             self.gpu = gpu
             self.tmp = tmp
             self.disk = disk
@@ -254,6 +264,8 @@ class _SysMetrics:
                 "cpu": self.cpu,
                 "mem": self.mem,
                 "net": self.net,
+                "download": self.download, "upload": self.upload,
+                "battery": self.battery,
                 "gpu": self.gpu,
                 "tmp": self.tmp,
                 "disk": self.disk,

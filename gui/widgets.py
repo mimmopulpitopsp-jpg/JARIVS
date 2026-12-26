@@ -234,13 +234,8 @@ class LogWidget(QTextEdit):
             QTimer.singleShot(20, self._next)
 
 _FILE_ICONS = {
-    "image":   ("🖼", "#00d4ff"), "video":   ("🎬", "#ff6b00"),
-    "audio":   ("🎵", "#cc44ff"), "pdf":     ("📄", "#ff4444"),
-    "word":    ("📝", "#4488ff"), "excel":   ("📊", "#44bb44"),
-    "code":    ("💻", "#ffcc00"), "archive": ("📦", "#ff8844"),
-    "pptx":    ("📊", "#ff6622"), "text":    ("📃", "#aaaaaa"),
-    "data":    ("🔧", "#88ddff"), "unknown": ("📎", "#888888"),
-    "folder":  ("📁", "#ffcc00"),
+    "image":"image", "video":"play", "audio":"Spotify", "code":"device",
+    "folder":"File", "archive":"File", "excel":"report", "pptx":"report",
 }
 _EXT_TO_CAT = {
     **dict.fromkeys(["jpg","jpeg","png","gif","webp","bmp","tiff","svg","ico"], "image"),
@@ -364,8 +359,9 @@ class FileDropZone(QWidget):
             f"border: 1px solid {C.BORDER_B}; }}"
             f"QMenu::item {{ padding: 6px 18px; }}"
             f"QMenu::item:selected {{ background: {C.PRI_GHO}; }}")
-        pick_file = menu.addAction("📄  Choose a file…")
-        pick_dir = menu.addAction("📁  Choose a folder…  (for coding)")
+        from gui.notch import glyph
+        pick_file = menu.addAction(glyph("Note"),"Scegli un file…")
+        pick_dir = menu.addAction(glyph("File"),"Scegli una cartella…")
         chosen = menu.exec(QCursor.pos())
         if chosen is pick_dir:
             path = QFileDialog.getExistingDirectory(
@@ -453,7 +449,7 @@ class _DropCanvas(QWidget):
     def _paint_file(self, p, W, H):
         path = Path(self._z._current_file)
         cat = _file_category(path)
-        icon, icon_col = _FILE_ICONS.get(cat, _FILE_ICONS["unknown"])
+        from gui.notch import icon
         try:
             size_str = _fmt_size(path.stat().st_size)
         except OSError:
@@ -463,9 +459,7 @@ class _DropCanvas(QWidget):
             n = self._z._folder_files
             ext_str, size_str = "FOLDER", f"{n}{'+' if n >= 5000 else ''} files"
 
-        p.setFont(QFont("Segoe UI Emoji", 13) if _OS == "Windows" else QFont("Arial", 13))
-        p.setPen(QPen(qcol(icon_col)))
-        p.drawText(QRectF(8, 0, 26, H), Qt.AlignmentFlag.AlignCenter, icon)
+        icon(p,_FILE_ICONS.get(cat,"Note"),21,H/2,20,C.PRI)
 
         tw = W - 40 - 34
         p.setFont(px_font(12, QFont.Weight.DemiBold))

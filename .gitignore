@@ -36,6 +36,7 @@ remote/.sessions.json
 # ── Personal data the assistant accumulates about you ─────────────────────────
 memory/long_term.json
 memory/*.db
+data/personal.sqlite3
 
 # ── Python build noise ────────────────────────────────────────────────────────
 __pycache__/

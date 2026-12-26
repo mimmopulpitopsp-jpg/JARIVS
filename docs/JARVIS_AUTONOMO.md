@@ -1,16 +1,41 @@
 # JARVIS desktop · interfaccia, voce e attività
 
-Dalla cartella che contiene `main.py`, avvia `python main.py`. Il profilo **Vetro** mostra la **Sfera** su fondo nero. Usa il selettore in alto per passare al [Vortice](jarvis-vortice.png) o al [Plasma](jarvis-plasma.png). JARVIS ricorda la scelta al riavvio.
+Avvia `python main.py` dalla cartella del progetto. La [demo di 15 secondi](jarvis-demo.mp4) mostra l’interfaccia desktop con dati di esempio e trascrizioni simulate. È senza audio.
 
-![Sfera e comandi di JARVIS in modalità demo](jarvis-sfera.png)
+![JARVIS in ascolto e in conversazione](console-home.png)
 
-**Sistema** mostra le risorse del PC e le attività. **Registro** mostra le conversazioni e i messaggi di sistema. Premi di nuovo lo stesso pulsante per chiudere il pannello. [Vedi entrambi i pannelli aperti](jarvis-pannelli.png).
+In **Assistente** trovi la barra laterale e tre widget interattivi per Agenda, Sistema e Attività. Nelle finestre strette la barra mostra solo le icone. I widget si nascondono quando manca spazio o durante una ricerca o un quiz. Per allegare un file usa **+**. Per mostrare gli strumenti premi **Ctrl+,** o l’icona dei cursori in alto a destra.
 
-Usa **+** per allegare un file alla richiesta. Il cerchio diviso a metà nella barra inferiore apre le opzioni di aspetto. Scegli un campione di colore oppure un valore esadecimale personalizzato. Il [colore scelto](jarvis-color.png) vale sia per **Vetro** sia per **Personale** e resta attivo cambiando visualizzazione. Dall’ingranaggio puoi aprire [Memoria](jarvis-memory.png).
+Apri **Aspetto** nella barra laterale. Seleziona **Flusso** per la sfera dell’anteprima oppure prova **Sfera** e **Vortice**. In Flusso puoi scegliere separatamente **Colore** e **Riflesso**. Guarda [l’esempio in viola e menta](console-color.png). Puoi regolare anche movimento e sfondo. Le scelte vengono salvate sul PC.
+
+Premi **F11** per la [modalità immersiva](console-immersive.png) a schermo intero. I comandi si nascondono dopo circa due secondi di inattività e ricompaiono quando muovi il mouse. Restano visibili mentre scrivi. Premi di nuovo **F11** per tornare alla schermata normale.
+
+**Oggi** raccoglie agenda, meteo, stato delle attività e risorse del PC. Da qui puoi aprire **Sistema**, **Registro**, **Riposo** e **Attività**. La scorciatoia **Ctrl+Maiusc+A** apre le attività anche dalla schermata principale. La [ricerca compatta](console-globe.png) nasconde le righe delle fonti. Premi l’icona di espansione per leggere tutto.
+
+## Animazioni e report
+
+Le particelle reagiscono alla voce e alle trascrizioni delle risposte. Parole chiave e titoli degli strumenti attivano forme temporanee, come il globo per la ricerca web o una busta per la posta. Puoi cambiare manualmente forma. Il modello può anche chiamare il plugin `visual_scene` durante una spiegazione, se il provider permette gli strumenti e il plugin è attivo. Un grafico accetta da due a sei valori non negativi con etichette. Per tracciare una curva il modello fornisce da 3 a 64 punti tridimensionali. Il motore disegna le forme localmente e accetta solo dati.
+
+Scrivi **report** oppure prova a dire «Jarvis, fammi il report di oggi». La [presentazione](console-report.png) passa ogni sette secondi tra attività, comunicazioni, archivio e sistema. Trascina per ruotare, premi **Pausa** per fermare l’avanzamento o seleziona un capitolo. Se hai disattivato il movimento, la presentazione aspetta il comando **Riproduci**. I conteggi derivano dalle fonti disponibili sul PC. Se una fonte ha problemi, consulta gli avvisi nella vista Agente.
+
+## Agente personale
+
+Scrivi **idea** seguito dal testo o usa il campo in fondo alla [vista Agente](console-agent.png). **File** usa lo stesso archivio del notch. Vengono elencati solo i file aggiunti lì. **Da rivedere**, **Chiudi** e **Riapri** cambiano lo stato nell’elenco locale. **Tra 1 ora** imposta un promemoria locale generico e segna l’elemento da rivedere.
+
+Le fonti facoltative partono disattivate. **Gmail** richiede il plugin Gmail collegato e legge mittente e oggetto delle ultime 15 email non lette nella posta in arrivo. **Notifiche e messaggi** richiede il plugin delle notifiche e il permesso di Windows. Importa fino a 60 notifiche visibili, inclusi gli estratti dei messaggi mostrati dalle app. Il contenuto delle chat complete rimane nelle app di origine.
+
+**In mia assenza** controlla ogni cinque minuti mentre il programma è aperto. Le parole che indicano possibili urgenze o scadenze fanno entrare l’elemento in revisione. Puoi correggere le decisioni e il controllo successivo conserverà la scelta. Le fonti abilitate vengono lette anche all’avvio, con **Aggiorna** e all’apertura di un report. Se un aggiornamento fallisce, l’ultima lettura può rimanere visibile.
+
+**Bozza** propone un testo modificabile e **Copia** lo porta negli appunti. Le bozze restano in memoria durante la sessione finché è presente la relativa comunicazione. La vista Agente non invia risposte e non modifica lo stato delle mail. Nel database locale `data/personal.sqlite3` questa funzione salva le idee, le opzioni e le decisioni associate a identificativi ricavati tramite hash. I testi delle mail e delle notifiche non vengono scritti in questo database.
+
 
 ## Notch e Screen Lens
 
-Il [notch](jarvis-notch.png) appare al centro del bordo superiore quando parte Screen Lens. Aprilo con un clic sul notch o sull’icona fluttuante. Puoi trascinare l’icona e nascondere il notch dal menu del tasto destro. Scrivi la richiesta e scegli **Invia** per la conversazione, **Guarda** per una risposta sullo schermo, **Disegna** per [annotazioni e schemi](jarvis-disegno.png) oppure **Guidami** per iniziare una procedura.
+Al primo clic sulla [barra compatta](console-notch-compact.png) si apre **Oggi**. I tre riquadri permettono di passare alla chat, aprire **Sistema** sul desktop e impostare un timer. La barra inferiore collega otto sezioni (Oggi, Chat, Avvisi, Note, Timer, Spotify, Chiamate e File) e sei scorciatoie per Sistema, dispositivi, Agenda, Report 3D, Agente e aggiunta di file. Un clic sulla sfera flottante apre direttamente la [chat del notch](console-notch-chat.png), con le scorciatoie **Report 3D** e **Agente**.
+
+L’icona del grafico in alto attiva le [metriche compatte](console-notch-metrics.png) con CPU, GPU, RAM, rete e ora. Trovi la stessa opzione nel menu del tasto destro. Quando copi qualcosa, la notifica nel notch indica il tipo di contenuto.
+
+Il [notch](console-notch.png) appare al centro del bordo superiore quando parte Screen Lens. Aprilo con un clic sul notch o sull’icona fluttuante. Puoi trascinare l’icona e nascondere il notch dal menu del tasto destro. Scrivi la richiesta e scegli **Invia** per la conversazione, **Guarda** per una risposta sullo schermo, **Disegna** per [annotazioni e schemi](jarvis-disegno.png) oppure **Guidami** per iniziare una procedura.
 
 Durante una [guida](jarvis-guida.png) JARVIS indica il bersaglio con un anello animato. Sei tu a compiere l’azione. Lens confronta localmente immagini ridotte dello schermo principale a intervalli di circa 0,8 secondi. Se rileva un cambiamento o un clic sul bersaglio, verifica il risultato con il modello. Il passo successivo appare solo con una conferma visiva sufficientemente sicura oppure quando premi **Fatto** o dici «avanti». Anche le azioni da tastiera possono produrre un cambiamento visibile.
 

@@ -97,15 +97,15 @@ _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
 
 class C:
-    BG        = "#080a0f"
+    BG        = "#040909"
     PANEL     = "#101319"
     PANEL2    = "#1a1e26"
     BORDER    = "#262b34"
     BORDER_B  = "#424b5d"
     BORDER_A  = "#343a46"
-    PRI       = "#56dfff"
-    PRI_DIM   = "#66add8"
-    PRI_GHO   = "#103556"
+    PRI       = "#a0d4ff"
+    PRI_DIM   = "#719bce"
+    PRI_GHO   = "#172338"
     ACC       = "#82bcff"
     ACC2      = "#fde29a"
     # Mark 58 Deck: what needs attention (a value running high, the voice while

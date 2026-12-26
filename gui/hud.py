@@ -18,7 +18,7 @@ class HudCanvas(QWidget):
     def __init__(self, face_path: str, assistant_name: str = "J.A.R.V.I.S", parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
-        self.setMinimumSize(300, 300)
+        self.setMinimumSize(255, 195)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         self.muted    = False
@@ -26,6 +26,13 @@ class HudCanvas(QWidget):
         self.state    = "INITIALISING"
         self._assistant_name = assistant_name
 
+        from gui.particles import Sculpture
+        self.sculpture = Sculpture()
+        self.studio = False
+        self.immersive = False
+        self._blend = 0.
+        self._blend_at = time.monotonic()
+        self.clear_scene()
         self._brain = None
         self._brain_requested = False
         self._brain_loaded.connect(self._receive_brain)
@@ -49,6 +56,29 @@ class HudCanvas(QWidget):
         # Advance animation at display-friendly 60 Hz; _step() throttles idle
         # repaints and skips all work while the HUD is hidden.
         self._tmr.start(16)
+
+    def clear_scene(self):
+        self.scene = {}
+        self.until = self.protected = 0.
+
+    def describe(self, text, tool=False):
+        from plugins.visual_scene import infer
+        now = time.monotonic()
+        if now < self.protected:
+            return
+        kind = infer(text)
+        if kind:
+            self.present(dict(kind=kind), 10 if tool else 7, 4 if tool else 1.7)
+
+    def present(self, scene, seconds=15, protect=13):
+        from core import inputlock
+        if inputlock.held():
+            return
+        self.scene = scene
+        now = time.monotonic()
+        self.until = now+seconds
+        self.protected = now+protect
+        self.update()
 
     def glance(self, dx: float, dy: float, hold: float = 1.1) -> None:
         self._glance = (dx, dy, time.monotonic()+hold)
@@ -175,11 +205,21 @@ class HudCanvas(QWidget):
         except Exception:
             pass
 
+        # Repaint static scenes only when their state changes or a cue expires.
+        if self.scene and stamp >= self.until:
+            self.clear_scene()
+        signature = (state, self.active_style, self.until)
+        if not LOOK.motion and getattr(self,"_still",None)==signature:
+            return
+        self._still = None if LOOK.motion else signature
+        if state in ("SLEEPING","MUTED") and stamp-getattr(self,"_painted",0)<.065:
+            return
+        self._painted = stamp
         # Repaint the moving centre only. The rails refresh independently.
-        if self.active_style == "brain" or getattr(self,"_last_scene",None)=="brain":
+        if self.studio or self.active_style == "brain" or getattr(self,"_last_scene",None)=="brain":
             self.update()
         else:
-            width = int(self.width()*.5)+32
+            width = max(int(self.width()*.61)+32, min(780,self.width()))
             self.update((self.width()-width)//2, 0, width, self.height())
 
     def _on_screen(self) -> bool:
@@ -272,7 +312,9 @@ class HudCanvas(QWidget):
 
     def core_geometry(self):
         w, h = self.width(), self.height()
-        return w/2, 10 + max(40, h-56)/2, min(w*.185, max(40, h-56)/2.72)
+        if self.studio:
+            return (w/2,h*.548,min(w*.28,h*.389)) if self.immersive else (w/2,h*.525,min(w*.215,h*.411))
+        return w/2, 10 + max(40, h-56)/2, min(w*.164, max(40, h-56)/2.98)
 
     def _ground(self, p: QPainter, W: int, H: int) -> bool:
         """Copy this widget's piece of the window's ground under it, so the
@@ -297,8 +339,10 @@ class HudCanvas(QWidget):
             return
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         from gui.look import LOOK
-        from gui import orbit, plasma
-        if not self._ground(p, self.width(), self.height()):
+        from gui import orbit
+        if self.studio and (self.immersive or LOOK.get("backdrop") == "black"):
+            p.fillRect(self.rect(), Qt.GlobalColor.black)
+        elif not self._ground(p, self.width(), self.height()):
             p.fillRect(self.rect(), qcol(C.BG))
         gx, gy, gr = self.core_geometry()
         gx += self._par[0]*5
@@ -310,6 +354,11 @@ class HudCanvas(QWidget):
         if not LOOK.motion:
             energy = 0.
         stamp = time.monotonic()
+        if self.studio:
+            from gui import voice_stage
+            voice_stage.ground(self,p,hue)
+            if not self.immersive:
+                voice_stage.ribbons(p,self.width(),self.height(),phase,energy,hue)
         if mode != getattr(self, "_last_scene", mode):
             self._transition = stamp
         self._last_scene = mode
@@ -318,7 +367,21 @@ class HudCanvas(QWidget):
             gr *= 1 - math.exp(-6*k)*math.cos(7*k)*.4
             p.setOpacity(1 - (1-k)**4)
         p.save()
-        if mode == "brain":
+
+        if self.scene or mode == "plasma":
+            kind = self.scene.get("kind","sphere")
+            values = self.scene.get("values",())
+            goal = float(bool(self.scene) or not self.studio)
+            self._blend += (goal-self._blend)*(1-math.exp(-7*(stamp-self._blend_at))) if LOOK.motion else goal-self._blend
+            self._blend_at = stamp
+            if self._blend < .995:
+                from gui.pearl import paint
+                p.setOpacity((1-self._blend)*p.opacity())
+                paint(p,gx,gy,gr*.97,phase,energy,hue)
+            if self._blend > .005:
+                p.setOpacity(self._blend)
+                self.sculpture.draw(p,gx,gy,gr*1.09,phase,energy,hue,kind,values,motion=LOOK.motion)
+        elif mode == "brain":
             self.load_brain()
             zoom = self._brain.zoom if self._brain is not None else 1.
             orbit.sphere(p, gx, gy, gr * zoom, phase, energy, hue)
@@ -326,9 +389,23 @@ class HudCanvas(QWidget):
                 self._brain.paint(p, gx, gy, gr * 1.32, hue, phase, energy, glass=True)
         elif mode == "vortice":
             orbit.vortex(p, gx, gy, gr * 1.18, phase, energy, hue)
-        else:
-            plasma.paint(p, gx, gy, gr, phase, energy)
         p.restore()
         p.setOpacity(1.)
-        orbit.status(p, gx, self.height()-35, "MUTED" if self.muted else self.state, phase, energy)
+        title = self.scene.get("title","")
+        if self.scene.get("kind")=="chart":
+            title = title+"    "+"   ·   ".join(f"{n} {v:g}" for n,v in zip(self.scene["labels"],values))
+        if title:
+            from gui.style import px_font
+            p.setPen(hue)
+            p.setFont(px_font(14))
+            span = min(self.width()-32,770)
+            label = p.fontMetrics().elidedText(title,Qt.TextElideMode.ElideRight,span)
+            p.drawText(QRectF(gx-span/2,self.height()-38,span,32),Qt.AlignmentFlag.AlignCenter,label)
+        else:
+            state = "MUTED" if self.muted else self.state
+            if self.studio:
+                if not self.immersive:
+                    voice_stage.status(self,p,state,phase,energy,hue)
+            else:
+                orbit.status(p,gx,self.height()-35,state,phase,energy)
         p.end()

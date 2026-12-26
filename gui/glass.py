@@ -17,13 +17,12 @@ def glass(p, rect, radius, *, hover=False, active=False, dark=False):
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.save()
     base = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    base.setColorAt(0, with_alpha(C.WHITE, .14 if hover else .095))
-    base.setColorAt(.42, with_alpha(C.WHITE, .047))
-    base.setColorAt(.94, with_alpha(C.PRI if active else C.WHITE, .105 if active else .06))
+    base.setColorAt(0, with_alpha(C.PRI if active else C.WHITE, .16 if active else .075))
+    base.setColorAt(1, with_alpha(C.PRI, .11 if active else .025))
     edge = QLinearGradient(rect.topLeft(), rect.bottomLeft())
-    edge.setColorAt(0, with_alpha(C.WHITE, .5 if hover else .32))
-    edge.setColorAt(.6, with_alpha(C.WHITE, .13))
-    edge.setColorAt(1, with_alpha(C.PRI if active else C.WHITE, .30 if active else .18))
+    edge.setColorAt(0, with_alpha(C.PRI if active else C.WHITE, .65 if active else .21))
+    edge.setColorAt(1, with_alpha(C.PRI if active else C.WHITE, .23 if active else .085))
+    radius = min(radius, rect.height()/2)
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(with_alpha(C.BG, .88 if dark else .44))
     p.drawRoundedRect(rect, radius, radius)
@@ -47,11 +46,32 @@ class Button(QPushButton):
     def __init__(self, kind, label="", width=40, height=40, *, solid=False, plain=False):
         super().__init__(label)
         self.kind, self.solid, self.plain = kind, solid, plain
+        from PyQt6.QtCore import QVariantAnimation, QEasingCurve
+        self.lift = QVariantAnimation(self)
+        self.lift.setDuration(190)
+        self.lift.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.lift.valueChanged.connect(lambda _: self.update())
         self.setFixedSize(width, height)
         self.setFont(px_font(12, QFont.Weight.Medium))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(label or kind)
         self.setStyleSheet("border: 0; background: transparent")
+
+    def _hover(self, value):
+        from gui.look import LOOK
+        self.lift.stop()
+        self.lift.setStartValue(float(self.lift.currentValue() or 0))
+        self.lift.setEndValue(value)
+        self.lift.setDuration(180 if LOOK.motion else 0)
+        self.lift.start()
+
+    def enterEvent(self, event):
+        self._hover(1.)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hover(0.)
+        super().leaveEvent(event)
 
     def set_look(self, kind, label, colour):
         self.kind = kind
@@ -64,14 +84,16 @@ class Button(QPushButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         hover = self.underMouse() or self.hasFocus()
         act = self.isChecked()
-        col = qcol(C.WHITE if hover or act else C.TEXT)
+        amount = self.lift.currentValue() or 0
+        p.translate(0, 1 if self.isDown() else -amount)
+        col = qcol(C.PRI if hover or act else C.TEXT_MED)
         if self.solid:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(qcol(C.WHITE if hover else C.PRI))
             p.drawEllipse(r)
             col = qcol(C.BG)
         elif not self.plain or act or hover:
-            glass(p, r, r.height()/2, hover=hover, active=act)
+            glass(p, r, 12, hover=hover, active=act or hover)
         if self.kind == "mic_off":
             col = qcol(C.MUTED_C)
         if self.property("waiting"):
@@ -80,6 +102,10 @@ class Button(QPushButton):
         y = r.center().y()
         p.setPen(QPen(col, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.setBrush(Qt.BrushStyle.NoBrush)
+        if self.plain and not self.text():
+            p.translate(x, y)
+            p.scale(1 + .15*amount, 1 + .15*amount)
+            p.translate(-x, -y)
         if self.kind == "wave":
             for i, size in enumerate((2, 5, 9, 4, 6, 2)):
                 p.drawLine(QLineF(x-7.5+i*3, y-size, x-7.5+i*3, y+size))
@@ -120,34 +146,69 @@ class Button(QPushButton):
             p.drawText(r.adjusted(x+15, 0, -3, 0), Qt.AlignmentFlag.AlignVCenter, self.text())
 
 
-class Selector(Glass):
+class Switch(QWidget):
     picked = pyqtSignal(str)
 
-    def __init__(self):
-        super().__init__(22)
+    def __init__(self, items, width=88, height=34):
+        super().__init__()
+        from PyQt6.QtCore import QVariantAnimation, QEasingCurve
+        self.position = 0.
+        self.index = 0
+        self.cell = width
+        self.anim = QVariantAnimation(self)
+        self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.anim.valueChanged.connect(self.slide)
         row = QHBoxLayout(self)
-        row.setContentsMargins(5, 5, 5, 5)
-        row.setSpacing(2)
+        row.setContentsMargins(4, 4, 4, 4)
+        row.setSpacing(0)
         self.buttons = {}
-        for key, name in (("brain", "Sfera"), ("vortice", "Vortice"), ("plasma", "Plasma")):
+        for key, name in items:
             button = QPushButton(name)
-            button.setFixedSize(82, 34)
-            button.setFont(px_font(13, QFont.Weight.Medium))
+            button.setFixedSize(width, height)
+            button.setFont(px_font(12, QFont.Weight.Medium))
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setStyleSheet(f"""
-                QPushButton {{ color: {C.TEXT_MED}; border: 0; background: transparent; border-radius: 17px }}
-                QPushButton:hover {{ background: rgba(255,255,255,16); color: {C.WHITE} }}
-                QPushButton:checked {{ background: rgba(255,255,255,32); border: 1px solid rgba(255,255,255,45); color: {C.WHITE} }}
+                QPushButton {{ color:{C.TEXT_MED}; border:none; background:transparent }}
+                QPushButton:hover {{ color:{C.WHITE} }}
+                QPushButton:checked {{ color:{C.PRI}; font-weight:600 }}
             """)
             button.clicked.connect(lambda _, k=key: self.picked.emit(k))
             row.addWidget(button)
             self.buttons[key] = button
+        self.setFixedSize(width*len(items)+8, height+8)
+        self.select(items[0][0])
+
+    def slide(self, x):
+        self.position = x
+        self.update()
 
     def select(self, key):
-        for name, button in self.buttons.items():
+        from gui.look import LOOK
+        for i, (name, button) in enumerate(self.buttons.items()):
             button.setChecked(name == key)
+            if name == key and self.index != i:
+                self.index = i
+                self.anim.stop()
+                if not LOOK.motion or not self.isVisible():
+                    self.slide(float(i))
+                else:
+                    self.anim.setStartValue(float(self.position))
+                    self.anim.setEndValue(float(i))
+                    self.anim.setDuration(260)
+                    self.anim.start()
 
+    def paintEvent(self, event):
+        p = QPainter(self)
+        x = 4 + self.cell*(self.position+.5)
+        p.setPen(QPen(qcol(C.PRI), 1.5))
+        p.drawLine(QLineF(x-10,self.height()-3,x+10,self.height()-3))
+        p.end()
+
+
+class Selector(Switch):
+    def __init__(self):
+        super().__init__([("brain", "Sfera"), ("vortice", "Vortice"), ("plasma", "Flusso")], 70, 29)
 
 class Attachment(FileDropZone):
     cleared = pyqtSignal()

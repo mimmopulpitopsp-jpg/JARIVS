@@ -261,6 +261,47 @@ class UI(unittest.TestCase):
             self.assertTrue(pump(self.app, lambda: not g["on"], 5)); self.app.processEvents()
         self.assertEqual(L.overlay.marks, []); self.assertFalse(L.hud.isVisible())
 
+    def test_notch_overview_navigation_and_desktop_shortcuts(self):
+        from gui.look import LOOK
+        from PyQt6.QtWidgets import QPushButton
+        with mock.patch.dict(LOOK, motion="off"), mock.patch("gui.file_shelf.FileShelf.refresh"), \
+                mock.patch("gui.island.Island.plugin"):
+            orb = self.start().orb
+            orb.timer.stop()
+            chat = orb.chat
+            pages = chat.pages
+            with mock.patch.object(pages, "prefs") as prefs:
+                chat.set_telemetry(True)
+                self.assertEqual(chat.width(), 502 if self.app.primaryScreen().availableGeometry().width() >= 520 else 156)
+                prefs.setValue.assert_called_with("metrics", True)
+                chat.set_telemetry(False)
+                self.assertEqual(chat.width(), 156)
+            chat.tab.click()
+            self.app.processEvents()
+            self.assertTrue(chat.expanded)
+            self.assertEqual(pages.count(), 8)
+            self.assertEqual(pages.currentIndex(), 7)
+            self.assertEqual(pages.tabs[7].title, "Oggi")
+            overview = pages.currentWidget()
+            self.assertLess(pages.tabs[7].x(), pages.tabs[0].x())
+            overview.tiles[2].click()
+            self.assertEqual(pages.currentIndex(), 3)
+            for i, button in enumerate(pages.tabs):
+                button.click()
+                self.assertEqual(pages.currentIndex(), i)
+                self.assertEqual([j for j,t in enumerate(pages.tabs) if t.isChecked()], [i])
+            win = pages.win = mock.Mock()
+            overview.tiles[1].click()
+            win._workspace.assert_called_once_with("day")
+            win._system_btn.setChecked.assert_called_once_with(True)
+            self.assertFalse(chat.expanded)
+            for label, key in (("Report 3D", "report"), ("Agente", "agent")):
+                orb.open_chat()
+                self.assertEqual(pages.currentIndex(), 0)
+                next(b for b in chat.findChildren(QPushButton) if b.text()==label).click()
+                win._workspace.assert_called_with(key)
+                self.assertFalse(chat.expanded)
+
     def test_guide_verified_keyboard_step_and_notch(self):
         L = self.start()
         L.orb.open_chat()

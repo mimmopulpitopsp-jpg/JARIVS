@@ -128,12 +128,13 @@ class Rail(QWidget):
 
     def content_scale(self):
         # Constrain both dimensions. The agenda has priority over extra forecast days.
-        return min(1.65, max(.68, self.width()/302), max(.66, self.height()/385))
-
+        return min(1.35, max(.84, self.width()/305))
     def mousePressEvent(self, e):
         win = self.board.win
         y=e.position().y()/self.content_scale()
-        if (self.left and y<getattr(self,"calendar_end",100)) or (not self.left and y>=getattr(self,"weather_end",200)):
+        if not self.left and y>=getattr(self,"personal_start",1e6):
+            win._workspace("agent")
+        elif (self.left and y<getattr(self,"calendar_end",100)) or (not self.left and y>=getattr(self,"weather_end",200)):
             from gui.agenda import Agenda
             self.editor=Agenda(self.board)
             self.editor.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -151,154 +152,152 @@ class Rail(QWidget):
             dialog.deleteLater()
 
     def paintEvent(self, _):
-        if self.height() < 115:
+        if self.height() < 96:
             return
+        from gui.look import LOOK
+        from PyQt6.QtGui import QLinearGradient
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         scale = self.content_scale()
-        p.scale(scale, scale)
-        w, h = self.width()/scale, self.height()/scale
+        p.scale(scale,scale)
+        w,h = self.width()/scale, self.height()/scale
         data = self.board
-
-        def text(x, y, value, size=13, color=None, right=False, width=None, bold=False,
-                 center=False):
-            p.setFont(px_font(size, QFont.Weight.DemiBold if bold else QFont.Weight.Normal))
+        def text(x,y,value,size=12,color=None,width=None,right=False,bold=False,mono=False):
+            p.setFont(px_font(size,QFont.Weight.DemiBold if bold else QFont.Weight.Normal,mono=mono))
             p.setPen(QColor(color or C.TEXT))
-            width = width or w-x-2
-            label = p.fontMetrics().elidedText(str(value), Qt.TextElideMode.ElideRight, int(width))
-            align = Qt.AlignmentFlag.AlignCenter if center else (
-                Qt.AlignmentFlag.AlignRight if right else Qt.AlignmentFlag.AlignLeft)
-            p.drawText(QRectF(x, y, width, size*1.5+4), Qt.AlignmentFlag.AlignVCenter | align, label)
+            width = max(1, width if width is not None else w-x-16)
+            value = p.fontMetrics().elidedText(str(value), Qt.TextElideMode.ElideRight,int(width))
+            p.drawText(QRectF(x,y,width,size*1.35+5),Qt.AlignmentFlag.AlignVCenter |
+                       (Qt.AlignmentFlag.AlignRight if right else Qt.AlignmentFlag.AlignLeft),value)
 
-        def section(y, title, detail=""):
-            p.fillRect(QRectF(0, y+7, 5, 5), QColor(C.PRI))
-            text(14, y, title, 11, C.WHITE, bold=True)
-            text(0, y, detail, 10, C.TEXT_DIM, True)
-            p.fillRect(QRectF(0, y+25, w, 1), with_alpha(C.PRI, .28))
-            p.fillRect(QRectF(0, y+25, 50, 1), QColor(C.PRI))
-            return y+34
+        def card(y,height,title,extra=""):
+            p.fillRect(QRectF(16,y,w-32,1),with_alpha(C.WHITE,.16))
+            text(16,y+11,title,10,C.PRI,bold=True,mono=True)
+            text(15,y+11,extra,10,C.TEXT_MED,right=True,mono=True)
+            return y+38
 
-        def row(y, title, value):
-            p.fillRect(QRectF(0, y, w, 28), with_alpha(C.PRI, .065))
-            p.fillRect(QRectF(0, y, 2, 28), with_alpha(C.PRI, .55))
-            text(11, y+2, title, width=w-99)
-            text(0, y+3, value, 11, C.PRI, True, w-9)
-            return y+32
+        def row(y,name,value,ink=C.PRI):
+            p.fillRect(QRectF(16,y-3,w-32,1),with_alpha(C.WHITE,.065))
+            text(16,y+1,name,12,width=w-116)
+            text(12,y+2,value,10,ink,right=True,mono=True)
+
+        def chart(y,values):
+            path = QPainterPath()
+            for i,v in enumerate(values):
+                x = 16+(w-32)*i/(len(values)-1)
+                point = QPointF(x,y+47-.44*v)
+                if i: path.lineTo(point)
+                else: path.moveTo(point)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(C.PRI),1.45))
+            p.drawPath(path)
+            path.lineTo(w-16,y+50)
+            path.lineTo(16,y+50)
+            g = QLinearGradient(0,y,0,y+50)
+            g.setColorAt(0,with_alpha(C.PRI,.39))
+            g.setColorAt(1,with_alpha(C.PRI,.025))
+            p.fillPath(path,g)
 
         if self.left:
             now = datetime.now()
-            month="Gennaio Febbraio Marzo Aprile Maggio Giugno Luglio Agosto Settembre Ottobre Novembre Dicembre".split()[now.month-1]
-            text(0,-8,now.strftime("%H:%M"),46,C.WHITE,bold=True)
-            text(0,12,now.strftime("%S"),22,C.PRI,True)
-            p.fillRect(QRectF(0,65,w,2),with_alpha(C.PRI,.16))
-            p.fillRect(QRectF(0,65,w*now.second/60,2),QColor(C.PRI))
-            text(0,74,f"{DAYS[now.weekday()]} {now.day} {month.lower()}",14,C.TEXT,bold=True)
-            text(0,74,str(now.year),13,C.TEXT_MED,True)
-            y=114
-            if h>318:
-                weeks=calendar.Calendar().monthdayscalendar(now.year,now.month)
-                if h<490:
-                    weeks=[week for week in weeks if now.day in week]
-                dates={datetime.fromtimestamp(due).date() for due,_ in data.agenda}
-                cw=w/7
-                for i,day in enumerate("L M M G V S D".split()):
-                    text(cw*i,y,day,10,C.TEXT_DIM,width=cw,center=True)
-                y+=22
-                for week in weeks:
+            weeks = calendar.Calendar().monthdayscalendar(now.year,now.month)
+            if h<560:
+                weeks=[week for week in weeks if now.day in week]
+            full = h>354
+            top = 117+25*len(weeks) if full else min(93,h)
+            y = card(0,top,"OGGI",str(now.year))
+            text(16,y-7,f"{now.day} {MONTHS[now.month-1]}",27,C.WHITE,bold=True)
+            text(16,y+5,DAYS[now.weekday()],13,C.TEXT_MED,right=True)
+            if full:
+                dates = {datetime.fromtimestamp(due).date() for due,_ in data.agenda}
+                cw = (w-30)/7
+                for i,day in enumerate("LMMGVSD"):
+                    text(15+cw*(i+.5)-4,77,day,10,C.TEXT_DIM)
+                for j,week in enumerate(weeks):
                     for i,num in enumerate(week):
                         if not num:
                             continue
-                        x=(i+.5)*cw
+                        x, yy = 15+cw*(i+.5),107+25*j
                         if num==now.day:
                             p.setPen(Qt.PenStyle.NoPen)
                             p.setBrush(QColor(C.PRI))
-                            p.drawEllipse(QPointF(x,y+11),12,12)
-                        text(cw*i,y,num,12,C.BG if num==now.day else C.TEXT_MED if i>=5 else C.WHITE,width=cw,center=True,bold=num==now.day)
+                            p.drawEllipse(QPointF(x,yy),11,11)
+                        text(x-(7 if num>=10 else 4),yy-10,num,11,C.BG if num==now.day else C.TEXT,mono=True)
                         if now.replace(day=num).date() in dates:
-                            p.fillRect(QRectF(x-2,y+24,4,2),QColor(C.PRI))
-                    y+=27
-            self.calendar_end=y
-            if h < y + 78:
-                p.end()
-                return
-            y=section(y+14,"ATTIVITÀ",str(len(data.tasks)))
-            for task in data.tasks[:max(0, min(4, int((h-y)//32)))]:
-                y = row(y, task.get("title") or task.get("goal") or task.get("id"), STATUS.get(task.get("status"), task.get("status", "")))
-            if not data.tasks:
-                text(0, y, "Nessuna attività in corso", 13, C.TEXT_DIM)
-                y += 30
-            y += 28
-            from gui.look import LOOK
-            if h > y+95 and data.metrics and LOOK.module_on("systems"):
-                y = section(y, "SISTEMA", data.metrics.get("uptime", ""))
-                for i, key in enumerate(("cpu", "mem", "gpu")):
-                    v = data.metrics.get(key, -1)
-                    x = i*w/3
-                    text(x, y, ("CPU", "RAM", "GPU")[i], 10, C.TEXT_DIM)
-                    text(x, y+18, f"{v:.0f}%" if v >= 0 else "—", 20, C.WHITE)
-                    p.fillRect(QRectF(x, y+55, w*.28, 2), QColor(C.BORDER))
-                    p.fillRect(QRectF(x, y+55, w*.0028*max(0,v), 2), QColor(C.PRI))
-                if h > y+165 and len(data.history) > 1:
-                    y += 92
-                    for i in range(5):
-                        p.fillRect(QRectF(0, y+16*i, w, 1), with_alpha(C.PRI, .14))
-                    p.setPen(QPen(QColor(C.PRI), 1.6))
-                    values = list(data.history)
-                    for i in range(1, len(values)):
-                        x = w - (len(values)-i)*w/50
-                        p.drawLine(QPointF(x, y+64-.64*values[i-1]),
-                                   QPointF(x+w/50, y+64-.64*values[i]))
+                            p.fillRect(QRectF(x-2,yy+11,4,2),QColor(C.PRI))
+            self.calendar_end = top+6
+            y = top+12
+            system = h-y>=205 and LOOK.module_on("systems")
+            space = h-y-(129 if system else 0)
+            if space>=76:
+                count = min(5,max(1,int((space-47)//29)),max(1,len(data.tasks)))
+                height = count*29+47
+                yy = card(y,height,"ATTIVITÀ",str(len(data.tasks)))
+                for task in data.tasks[:count]:
+                    state = task.get("status","")
+                    row(yy,task.get("title") or task.get("goal") or task.get("id"),STATUS.get(state,state),
+                        C.AMB if state in ("approval","review","failed") else C.PRI)
+                    yy += 29
+                if not data.tasks:
+                    text(16,yy,"Nessuna attività in corso",12,C.TEXT_MED)
+                y += height+12
+            if system:
+                yy = card(y,h-y,"RISORSE",data.metrics.get("uptime",""))
+                for i,name in enumerate(("cpu","mem","gpu")):
+                    v = data.metrics.get(name,-1)
+                    x = 16+i*(w-20)/3
+                    text(x,yy,name.upper() if i!=1 else "RAM",10,C.TEXT_DIM,mono=True)
+                    text(x,yy+14,f"{v:.0f}%" if v>=0 else "–",18,C.WHITE,bold=True)
+                    p.fillRect(QRectF(x,yy+49,w*.239,3),QColor(C.BORDER))
+                    p.fillRect(QRectF(x,yy+49,w*.00239*max(0,v),3),QColor(C.PRI))
+                if h-yy>=116 and len(data.history)>1:
+                    chart(yy+61,list(data.history))
         else:
             fc = data.forecast or {}
-            y = section(0, "METEO", "MET Norway")
             now = fc.get("now") or {}
-            if h < 256:
-                if now and h >= 151:
-                    text(1, y, f"{fc.get('place') or data.city} · {now.get('temp_c','—')}°", 14, C.WHITE)
-                    y += 26
-            elif now:
-                symbol = (now.get("symbol") or "").lower()
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(with_alpha(C.PRI,.07))
-                p.drawRoundedRect(QRectF(0,y,w,106),16,16)
-                text(14,y+5,fc.get("place", data.city),14,C.WHITE,width=w-30,bold=True)
-                text(13,y+24,f"{now.get('temp_c','—')}°",32,C.WHITE,width=130,bold=True)
-                self.weather_icon(p,symbol,y+23,w-40)
-                text(14,y+77,f"Umidità {now.get('humidity','—')}%     Vento {now.get('wind_kmh','—')} km/h",11,C.TEXT_MED)
-                y+=119
-                for d in (fc.get("daily") or [])[1:4]:
-                    reserve = 48 + 32*max(1, min(5, len(data.agenda)))
-                    if y + 26 + reserve > h:
-                        break
-                    dt = str(d.get("date",""))[:10]
-                    try:
-                        dt = DAYS[datetime.fromisoformat(dt).weekday()]
-                    except ValueError:
-                        pass
-                    text(1,y,dt)
-                    lo,hi=d.get("min_c"),d.get("max_c")
-                    if isinstance(lo,(float,int)) and isinstance(hi,(float,int)):
-                        p.fillRect(QRectF(w*.35,y+10,w*.24,3),with_alpha(C.PRI,.12))
-                        p.fillRect(QRectF(w*.35,y+10,w*.24*min(1,max(.08,(hi-lo)/20)),3),with_alpha(C.PRI,.65))
-                    text(0, y, f"{d.get('max_c','—')}°    /    {d.get('min_c','—')}°", 12, C.TEXT_MED, True)
-                    y += 26
+            daily = (fc.get("daily") or [])[1:max(1,min(4,int((h-270)//29)+1))]
+            top = min(h,128+len(daily)*29 if now else 106)
+            y = card(0,top,"METEO","MET Norway")
+            if now:
+                text(16,y-6,f"{now.get('temp_c','—')}°",30,C.WHITE,bold=True)
+                text(16,y+40,fc.get("place", data.city),13,C.TEXT,width=w-85)
+                self.weather_icon(p,str(now.get("symbol","")).lower(),y,w-41)
+                if h>150:
+                    for j,d in enumerate(daily):
+                        label = str(d.get("date",""))[:10]
+                        try: label = DAYS[datetime.fromisoformat(label).weekday()]
+                        except ValueError: pass
+                        row(114+29*j,label,f"{d.get('min_c','–')}° / {d.get('max_c','–')}°")
             else:
-                text(0, y, "Meteo non disponibile" if data.city else "Scegli una città", 18, C.WHITE)
-                text(0, y+32, "Tocca qui o chiedi il meteo a voce", 12, C.TEXT_MED)
-                y += 65
-            self.weather_end=y
-            self.agenda_rows = max(0, min(5, int((h-y-48)//32)))
+                text(16,y,"Meteo non disponibile" if data.city else "Scegli una città",16,C.WHITE,bold=True)
+                text(16,y+28,"Apri per cambiare località",12,C.TEXT_MED)
+            self.weather_end = top+6
+            y = top+12
+            self.agenda_rows = min(6,max(0,int((h-y-48)//30)))
             if self.agenda_rows:
-                hidden = max(0, len(data.agenda)-self.agenda_rows)
-                y = section(y+14, "AGENDA", f"+{hidden} altri" if hidden else "+  Nuovo")
+                hidden = max(0,len(data.agenda)-self.agenda_rows)
+                height = 48+max(1,min(len(data.agenda),self.agenda_rows))*30
+                yy = card(y,height,"AGENDA",f"+{hidden} altri" if hidden else "+ Nuovo")
                 if not data.agenda:
-                    text(0, y, "Nessun avviso programmato", 13, C.TEXT_DIM)
-                for due, title in data.agenda[:self.agenda_rows]:
-                    if y+30 > h:
-                        break
-                    left=max(0,int(due-time.time()+.99))
-                    when=f"{left//60:02}:{left%60:02}" if due in data.timers else time.strftime("%d/%m  %H:%M",time.localtime(due))
-                    y = row(y, "Timer" if title=="Il timer è terminato." else title, when)
+                    text(16,yy,"Nessun avviso programmato",12,C.TEXT_MED)
+                for due,title in data.agenda[:self.agenda_rows]:
+                    remaining = max(0,int(due-time.time()+.99))
+                    when = f"{remaining//60:02}:{remaining%60:02}" if due in data.timers else time.strftime("%d/%m %H:%M",time.localtime(due))
+                    row(yy,"Timer" if due in data.timers else title,when)
+                    yy += 30
+                y += height+12
+            self.personal_start = y
+            agent = getattr(data.win,"agent",None)
+            if h-y>=107 and agent:
+                yy = card(y,min(h-y,161),"AGENTE","AUTO" if agent.settings.get("away") else "MANUALE")
+                rows = [r for r in agent.rows if r["state"]!="done"]
+                review = sum(r["state"]=="review" for r in rows)
+                text(16,yy-5,str(review),25,C.AMB if review else C.WHITE,bold=True)
+                text(16,yy+5,"Da rivedere",13,C.TEXT_MED,right=True)
+                if h-y>124:
+                    row(yy+42,"File e idee",sum(r["kind"] in ("File","Idee") for r in rows))
+                if h-y>150:
+                    row(yy+71,"Comunicazioni",sum(r["kind"] not in ("File","Idee") for r in rows))
         p.end()
 
     @staticmethod

@@ -61,7 +61,7 @@ class LockScreen(QWidget):
         lay.setContentsMargins(40, 28, 40, 24)
         lay.setSpacing(10)
 
-        self._badge = QLabel("🔒  " + t("ui.lock.locked"))
+        self._badge = QLabel(t("ui.lock.locked"))
         self._badge.setFont(hud_font(9, QFont.Weight.Bold))
         self._badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._badge.setStyleSheet(f"color: {C.ACC}; background: transparent; letter-spacing: 4px;")

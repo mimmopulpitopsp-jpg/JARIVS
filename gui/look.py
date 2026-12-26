@@ -51,7 +51,10 @@ class _Look(dict):
             self.update(get_ui_look())
             self.update(hybrid=True, panels="hud")
             if not self.get("tv_layout"):
-                self.update(tv_layout=True, orb="plasma", backdrop="grid")
+                self.update(tv_layout=True, orb="plasma")
+            if not self.get("studio") and self.get("backdrop") == "grid":
+                self["backdrop"] = "black"
+            self["studio"] = True
         except Exception:
             self.update(UI_LOOK_DEFAULTS)
 
@@ -580,7 +583,7 @@ class AppearanceOverlay(QFrame):
             grid.addWidget(w, rowi[0], 1)
             rowi[0] += 1
 
-        self._centre = _Seg((("plasma", "PLASMA"), ("brain", "SFERA"), ("vortice", "VORTICE")), LOOK.get("orb"))
+        self._centre = _Seg((("plasma", "FLUSSO"), ("brain", "SFERA"), ("vortice", "VORTICE")), LOOK.get("orb"))
         self._centre.picked.connect(self.centre_picked.emit)
         row("SCENA", self._centre)
 
@@ -614,6 +617,7 @@ class AppearanceOverlay(QFrame):
             row(label, s)
             return s
 
+        seg("reflection", (("peach","Pesca"),("ice","Ghiaccio"),("violet","Viola"),("mint","Menta"),("mono","Tono")), "Riflesso")
         seg("backdrop", (("grid", "Griglia"), ("hex", "Esagoni"), ("stars", "Stelle"), ("plain", "Blu"), ("black", "Nero")),
             "Sfondo")
         seg("motion", (("full", "Fluido"), ("calm", "Lento"), ("off", "Fermo")), "Movimento")
@@ -727,7 +731,7 @@ class AppearanceOverlay(QFrame):
     def _reset(self) -> None:
         for k, v in UI_LOOK_DEFAULTS.items():
             LOOK[k] = dict(v) if isinstance(v, dict) else v
-        LOOK.update(orb="plasma", tv_layout=True, backdrop="grid")
+        LOOK.update(orb="plasma", tv_layout=True, studio=True, backdrop="black")
         from gui.theme import DEFAULT_UI_COLOR
         self.accent_picked.emit(DEFAULT_UI_COLOR)
         LOOK.set("hybrid", True)

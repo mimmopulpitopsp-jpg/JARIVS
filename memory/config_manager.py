@@ -681,6 +681,8 @@ def save_providers(mode: str = None, pipeline: dict = None, creds: dict = None,
 UI_LOOK_DEFAULTS = {
     "tv_layout": False,
     "tv_accent": False,
+    "studio": False,
+    "reflection": "peach",
     "orb": "brain",
     "hybrid": True,          # blue plasma preset, preserves the personal HUD and accent
     "panels": "hud",        # hud | classic
@@ -695,6 +697,7 @@ UI_LOOK_DEFAULTS = {
                 "status": True, "tasks": True},
 }
 _UI_LOOK_CHOICES = {"orb": ("brain", "vortice", "plasma"),
+                    "reflection": ("peach","ice","violet","mint","mono"),
                     "panels": ("hud", "classic"), "motion": ("full", "calm", "off"),
                     "backdrop": ("grid", "hex", "stars", "plain", "black")}
 

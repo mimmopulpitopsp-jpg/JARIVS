@@ -312,6 +312,9 @@ class JarvisUI:
         while not self._win._ready:
             time.sleep(0.1)
 
+    def visualize(self, scene: dict):
+        self._win._scene_sig.emit(scene)
+
     def show_content(self, title: str, text: str):
         """Thread-safe: display content in the panel below the HUD."""
         self._win._content_sig.emit(title[:48], text[:4000])

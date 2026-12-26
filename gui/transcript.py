@@ -48,9 +48,27 @@ class Transcript(QWidget):
         self.update()
 
     def paintEvent(self, event):
+        from gui.look import LOOK
+        inset = 0
+        if getattr(self,"home",False):
+            inset = 14
+        if inset and (getattr(self, "immersive", False) or LOOK.get("backdrop") == "black"):
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(Qt.PenStyle.NoPen)
+            from PyQt6.QtGui import QColor
+            p.setBrush(QColor("#000000"))
+            p.drawRoundedRect(QRectF(0,-32,self.width(),self.height()+32-inset),23,23)
+            p.end()
+        if not self._text and inset and not getattr(self,"immersive",False):
+            p = QPainter(self)
+            p.setFont(px_font(18,QFont.Weight.Medium))
+            p.setPen(with_alpha(C.WHITE,.92))
+            p.drawText(self.rect().adjusted(0,0,0,-inset-9),Qt.AlignmentFlag.AlignCenter,"Come posso aiutarti?")
+            p.end()
+            return
         if not self._text:
             return
-        from gui.look import LOOK
         p = QPainter(self)
         fm = self.fontMetrics()
         width = max(60, min(self.width() - 70, 760))
@@ -68,7 +86,7 @@ class Transcript(QWidget):
                 lines[0] = fm.elidedText("… " + lines[0], Qt.TextElideMode.ElideLeft, width)
                 break
         age = min(1., (time.monotonic() - self._start) / .8) if LOOK.motion else 1.
-        y = (self.height() - len(lines) * 23) / 2
+        y = (self.height() - inset - len(lines) * 23) / 2
         for i, line in enumerate(lines):
             x = (self.width() - fm.horizontalAdvance(line)) / 2
             rect = QRectF(x, y, width + 10, 23)

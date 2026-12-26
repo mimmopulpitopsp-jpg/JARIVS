@@ -32,7 +32,7 @@ def jarvis():
 
 class IslandSurface(QFrame):
     def paintEvent(self, _):
-        from PyQt6.QtGui import QLinearGradient, QPainterPath, QRadialGradient
+        from PyQt6.QtGui import QPainterPath
         from gui.style import with_alpha
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -48,17 +48,8 @@ class IslandSurface(QFrame):
         path.quadTo(s,h-1,s,h-1-r)
         path.lineTo(s,s)
         path.quadTo(s,0,0,0)
-        g = QLinearGradient(0,0,0,h)
-        g.setColorAt(0,QColor(1,2,4,255))
-        g.setColorAt(.65,QColor(5,7,11,249))
-        g.setColorAt(1,QColor(12,16,24,235))
-        p.fillPath(path,g)
-        p.setClipPath(path)
-        light = QRadialGradient(w*.15,0,w*.58)
-        light.setColorAt(0,with_alpha(C.PRI,.093))
-        light.setColorAt(1,with_alpha(C.PRI,0))
-        p.fillPath(path,light)
-        p.setPen(QPen(QColor(193,223,255,42),1.2))
+        p.fillPath(path,QColor("#030304"))
+        p.setPen(QPen(QColor(255,255,255,26),1))
         p.drawPath(path)
         p.end()
 
@@ -92,34 +83,67 @@ class NotchTab(QPushButton):
             p.drawLine(QPointF(w/2-13,8),QPointF(w/2+13,8))
             p.end()
             return
-        large = w>280
-        p.save()
-        p.translate(47 if large else 32,20)
-        p.scale(.345 if large else .28,.345 if large else .28)
-        holo.orb(p,0,0,self.phase,self.energy,QColor(C.PRI))
-        p.restore()
-        font = px_font(12 if large else 10,weight=QFont.Weight.DemiBold,spacing=4 if large else 1.8)
-        p.setFont(font)
-        p.setPen(QColor(C.WHITE))
-        caption = self.status or ("In voce" if self.talking else "JARVIS")
-        left = 70 if large else 49
-        p.drawText(QRectF(left,0,w-left,40),Qt.AlignmentFlag.AlignVCenter,caption)
+        from gui.studio import ink, logo, date_line
+        from gui.metrics import _metrics
+        from gui.notch import icon
+        win=self.window()
+        large=w>530 and self.expanded
+        snap=_metrics.snapshot()
         if large:
-            p.setFont(px_font(11))
-            p.setPen(QColor(C.TEXT_MED))
-            p.drawText(QRectF(0,0,w-45,40),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,
-                       "Chiudi" if self.underMouse() else time.strftime("%H:%M"))
-            p.setPen(QPen(QColor(C.TEXT_MED),1.6))
-            for direction in (-1,1):
-                p.drawLine(QPointF(w-33,18),QPointF(w-33+4*direction,22))
-        base = w/2 if large else w-44
-        count = 19 if large else 5
+            logo(p,44,26,26)
+            title=win.pages.tabs[win.pages.currentIndex()].title
+            ink(p,65,26,96,title,16,bold=True)
+            line=75+p.fontMetrics().horizontalAdvance(title)
+            p.fillRect(line,15,1,22,QColor("#424244"))
+            ink(p,line+15,26,w*.5-line-60,date_line(),14,"#aaaab0")
+            battery=snap.get("battery")
+            if battery is not None:
+                ink(p,w-258,26,56,f"{battery.percent:.0f}%",12,align=Qt.AlignmentFlag.AlignRight)
+                p.setPen(QPen(QColor("#85858a"),1))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(QRectF(w-195,20,22,12),3,3)
+                p.fillRect(QRectF(w-193,22,18*battery.percent/100,8),QColor("#51cc7d" if battery.power_plugged else "#efefef"))
+                p.fillRect(w-171,24,2,4,QColor("#85858a"))
+            else:
+                ink(p,w-246,26,76,time.strftime("%H:%M"),13,align=Qt.AlignmentFlag.AlignRight)
+            p.fillRect(w-157,15,1,22,QColor("#424244"))
+        elif not self.expanded and win.telemetry and w>420 and not self.status and not self.talking and not win.notice:
+            for i,(name,key) in enumerate((("CPU","cpu"),("GPU","gpu"),("RAM","mem"))):
+                x=26+i*74
+                ink(p,x,20,32,name,10,"#a4a4a9")
+                val=snap.get(key,-1)
+                ink(p,x+29,20,41,f"{val:.0f}%" if val>=0 else "–",11,bold=True)
+            for i,(key,symbol) in enumerate((("download","down"),("upload","upload"))):
+                x=248+i*92
+                icon(p,symbol,x,20,13)
+                ink(p,x+10,20,79,f'{snap.get(key,0):.1f} MB/s',10)
+            ink(p,430,20,52,time.strftime("%H:%M"),11,bold=True)
+            p.end()
+            return
+        elif w>=142:
+            if win.notice and not self.status and not self.talking:
+                icon(p,"copy",34,20,17,"#f7f7fa")
+                ink(p,50,20,w-68,win.notice,12)
+                p.end()
+                return
+            p.save()
+            p.translate(34,20)
+            p.scale(.31,.31)
+            holo.orb(p,0,0,self.phase,self.energy,QColor(C.PRI))
+            p.restore()
+            ink(p,51,20,w-105,self.status or ("In voce" if self.talking else "Jarvis"),12,bold=True)
+        if large and self.status:
+            ink(p,w/2-50,26,100,self.status,13,C.AMB,True,Qt.AlignmentFlag.AlignCenter)
+            p.end()
+            return
+        y=26 if large else 20
+        count=21 if large else 7
         for i in range(count):
-            frac = i/(count-1)
-            x = base+(frac-.5)*(72 if large else 16)
-            height = 1.25 + (2+6*self.energy)*(.5+.5*math.sin(self.phase*5-i*1.14))*math.sin(math.pi*frac)
-            p.setPen(QPen(with_alpha(C.PRI,.56+.42*math.sin(math.pi*frac)),2.2,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
-            p.drawLine(QPointF(x,20-height),QPointF(x,20+height))
+            frac=i/(count-1)
+            x=(w/2 if large else w-38)+(i-(count-1)/2)*4
+            height=1.1+(3+6*self.energy)*(.5+.5*math.sin(self.phase*4-i*.93))*math.sin(math.pi*frac)
+            p.setPen(QPen(with_alpha(C.AMB if self.status else C.WHITE,.48+.5*math.sin(math.pi*frac)),2.2,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+            p.drawLine(QPointF(x,y-height),QPointF(x,y+height))
         p.end()
 
 
@@ -135,16 +159,21 @@ class Chat(QWidget):
         self.tab.setAccessibleName("Apri o chiudi JARVIS")
         self.tab.setObjectName("tab")
         self.tab.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.tab.clicked.connect(lambda: self.expand(not self.expanded))
+        self.tab.clicked.connect(self.toggle_notch)
         self.tab.setToolTip("Clic per aprire · doppio clic o tasto destro per nascondere")
         self.minimized=False
+        self.telemetry=False
+        self.notice=""
+        self.copy_timer=QTimer(self,interval=1800,singleShot=True)
+        self.copy_timer.timeout.connect(self.clear_notice)
+        QApplication.clipboard().dataChanged.connect(self.clip_notice)
         self.setAcceptDrops(True)
         self.body = QWidget(self.card)
         self.body.hide()
         self.expanded = False
         v = QVBoxLayout(self.body)
-        v.setContentsMargins(36, 5, 36, 11)
-        v.setSpacing(6)
+        v.setContentsMargins(27, 1, 27, 11)
+        v.setSpacing(9)
         from gui.island import Island, row as actions
         chat = QWidget()
         self.pages = Island(v, chat)
@@ -190,9 +219,22 @@ class Chat(QWidget):
         v.addLayout(composer)
         shortcuts = actions(v,[("Guarda",lambda:self.use(self.ask)),("Disegna",lambda:self.use(self.draw)),
                                ("Guidami",lambda:self.use(guide)),("Attività",lambda:self.quick("_open_activity")),
+                               ("Report 3D",lambda:self.visit("report")),("Agente",lambda:self.visit("agent")),
                                ("Remote",lambda:self.quick("_open_remote"))])
         for b in shortcuts:
             b.setProperty("secondary",True)
+        from gui.studio import Key
+        self.telemetry=self.pages.prefs.value("metrics",False,bool)
+        self.tools=[
+            Key("edit","Nota rapida",lambda:self.pages.select(2)),
+            Key("network","Mostra metriche a notch chiuso",self.set_telemetry,check=True),
+            Key("settings","Impostazioni di Jarvis",lambda:self.visit("settings")),
+            Key("close","Chiudi notch",lambda:self.expand(False))]
+        self.tools[1].setChecked(self.telemetry)
+        for key in self.tools:
+            key.setParent(self.tab)
+            key.hide()
+        self.pages.currentChanged.connect(self.focus_chat)
         self.pages.calls.incoming.connect(self.open_call)
         self.setFont(px_font(14))
         self.setStyleSheet(f"""
@@ -202,8 +244,8 @@ class Chat(QWidget):
             QLineEdit {{color:{C.WHITE};background:rgba(255,255,255,13);border:1px solid rgba(255,255,255,24);
                 border-radius:20px; padding:10px 15px; font-size:15px; min-height:18px}}
             QLineEdit:focus {{border-color:{C.BORDER_B}}}
-            QPushButton {{color:{C.TEXT};background:rgba(255,255,255,13);border:1px solid rgba(255,255,255,18);
-                border-radius:15px; padding:7px; font-size:13px}}
+            QPushButton {{color:{C.TEXT};background:#19191b;border:1px solid #252528;
+                border-radius:10px; padding:7px; font-size:13px}}
             QPushButton#answer {{color:#8ef7c3;background:rgba(38,194,115,40);border:1px solid rgba(38,194,115,62)}}
             QPushButton#decline {{color:#ffa0a7;background:rgba(221,47,82,40);border:1px solid rgba(221,47,82,64)}}
             QPushButton#delegate {{color:#031829;background:#98e6ff;border:0}}
@@ -211,9 +253,10 @@ class Chat(QWidget):
                 font-size:13px; padding:6px 2px; background:transparent; color:#a0a9ba; border:none }}
             QPushButton[section="true"] {{border-radius:13px; background:rgba(255,255,255,4)}}
             QPushButton[section="true"]:checked {{background:rgba(208,234,255,29);color:{C.WHITE}}}
-            QPushButton[secondary="true"] {{font-size:12px; color:#bcd0df}}
-            QPushButton:hover {{color:{C.WHITE}; background:rgba(193,226,255,31)}}
+            QPushButton[secondary="true"] {{font-size:12px; color:#ceced2}}
+            QPushButton:hover {{color:{C.WHITE}; background:#2b2b30}}
             QPushButton:disabled {{color:{C.TEXT_DIM}}}
+            QPushButton:pressed {{background:#39393c}}
             #tab {{background:transparent;border:0;padding:0}}
         """)
         self.slide = QTimer(self)
@@ -221,24 +264,59 @@ class Chat(QWidget):
         self.slide.timeout.connect(self.animate)
         self.setGeometry(self.bounds(False))
 
+    def clip_notice(self):
+        from core import inputlock
+        if inputlock.held() or self.expanded or self.minimized or not self.isVisible():
+            return
+        mime=QApplication.clipboard().mimeData()
+        if mime and (mime.hasImage() or mime.hasText() or mime.hasUrls()):
+            self.notice="Immagine" if mime.hasImage() else "File copiato" if mime.hasUrls() else "Copiato"
+            self.copy_timer.start()
+            self.tab.update()
+
+    def clear_notice(self):
+        self.notice=""
+        self.tab.update()
+
+    def set_telemetry(self,enabled):
+        self.telemetry=enabled
+        self.tools[1].setChecked(enabled)
+        self.pages.prefs.setValue("metrics",enabled)
+        if not self.expanded:
+            self.expand(False)
+
+    def focus_chat(self,index):
+        self.tab.update()
+        if index==0 and self.expanded and self.isActiveWindow():
+            self.edit.setFocus()
+
     def bounds(self, expanded):
         g = QGuiApplication.primaryScreen().availableGeometry()
         if self.minimized:
             return QRect(g.center().x()-34,g.top(),68,17)
-        width = min(g.width() - 12, 552 if expanded else 156)
-        return QRect(g.center().x() - width // 2, g.top(), width, min(308, g.height()) if expanded else 40)
+        compact=502 if self.telemetry and g.width()>=520 else 156
+        width = min(g.width() - 12, 714 if expanded else compact)
+        return QRect(g.center().x() - width // 2, g.top(), width, min(349, g.height()) if expanded else 40)
 
     def resizeEvent(self, event):
         self.card.setGeometry(self.rect())
-        self.tab.setGeometry(0, 0, self.width(), 40)
-        self.body.setGeometry((self.width()-self.bounds(True).width())//2, 40, self.bounds(True).width(), self.bounds(True).height()-40)
+        self.tab.setGeometry(0,0,self.width(),52 if self.expanded else 40)
+        for i,key in enumerate(self.tools):
+            key.move(self.width()-154+i*33,8)
+            key.setVisible(self.expanded and self.width()>530)
+        bounds=self.bounds(True)
+        self.body.setGeometry((self.width()-bounds.width())//2,52,bounds.width(),bounds.height()-52)
 
     def animate(self):
         from gui.look import LOOK
-        fraction = min(1., (time.monotonic() - self.started) / (.30 if self.expanded else .21)) if LOOK.motion else 1.
-        k = 1-(1-fraction)**4*(1+4*fraction)
-        if self.expanded and fraction>=.34:
-            self.body.show()
+        fraction = min(1., (time.monotonic() - self.started) / (.42 if self.expanded else .24)) if LOOK.motion else 1.
+        k = (1-math.exp(-7*fraction)*(math.cos(5*fraction)+1.4*math.sin(5*fraction))) if self.expanded and fraction < 1 and LOOK.motion==1 else 1-(1-fraction)**4*(1+4*fraction)
+        if self.expanded and fraction>=.52:
+            if self.body.isHidden():
+                self.body.show()
+                if LOOK.motion:
+                    self.pages.fade.stop()
+                    self.pages.fade.start()
         self.setGeometry(QRect(*(round(a + k*(b-a)) for a, b in zip(self.origin, self.target))))
         if fraction >= 1:
             self.slide.stop()
@@ -252,8 +330,17 @@ class Chat(QWidget):
             menu.addAction("Riapri",lambda:self.expand(True))
         else:
             menu.addAction("Nascondi",self.minimize_notch)
+            toggle=menu.addAction("Metriche compatte")
+            toggle.setCheckable(True)
+            toggle.setChecked(self.telemetry)
+            toggle.toggled.connect(self.set_telemetry)
         menu.exec(event.globalPos())
         menu.deleteLater()
+
+    def toggle_notch(self):
+        if not self.expanded and self.tab.status=="Avviso":
+            self.pages.select(1)
+        self.expand(not self.expanded)
 
     def minimize_notch(self):
         self.minimized=True
@@ -305,7 +392,35 @@ class Chat(QWidget):
         body = html.escape(body).replace("\n","<br>")
         self.answer.setHtml(
             f'<div style="font-size:17px;font-weight:600;color:#f4f8ff">{title}</div>'
-            f'<p style="font-size:15px;line-height:125%;color:#bac9d9">{body}</p>')
+            f'<p style="font-size:15px;line-height:125%;color:#b7b7bb">{body}</p>')
+
+    def visit(self, key):
+        from core import inputlock
+        win = self.pages.win or jarvis()
+        if inputlock.held():
+            return
+        if key=="new":
+            self.pages.select(6)
+            self.pages.shelf.choose()
+            return
+        if not hasattr(win, "_workspace"):
+            return
+        self.expand(False)
+        if win.isMinimized():
+            win.showNormal()
+        win.show()
+        if key=="settings":
+            win._drawer_btn.setChecked(True)
+        elif key=="remote":
+            win._open_remote()
+        elif key=="agenda":
+            win.highlights.layout().itemAt(0).widget().open()
+        else:
+            win._workspace(key)
+            if key == "day":
+                win._system_btn.setChecked(True)
+        win.raise_()
+        win.activateWindow()
 
     def quick(self, action):
         win = jarvis()
@@ -335,7 +450,7 @@ class Chat(QWidget):
             self.pages.calls.start()
         request = getattr(win, "_request_text", "")
         countdown = self.pages.tick(win)
-        self.tab.status = ("Chiamata" if self.expanded else "Chiam.") if self.pages.calls.call else ("Richiesta" if self.expanded else "Verifica") if request else countdown
+        self.tab.status = ("Chiamata" if self.expanded else "Chiam.") if self.pages.calls.call else ("Richiesta" if self.expanded else "Verifica") if request else countdown or ("Avviso" if self.pages.tabs[1].text()!="Avvisi" else "")
         self.tab.update()
         if request != self.request.text():
             self.request.setText(request)
@@ -368,6 +483,7 @@ class Chat(QWidget):
                 bar.setValue(bar.maximum())
 
     def show_lens(self, question, answer):
+        self.pages.select(0)
         self.showing_lens = True
         self.conversation(question,answer)
         self.answer.verticalScrollBar().setValue(0)
@@ -482,7 +598,7 @@ class Orb(QWidget):
         grid.setSpacing(6)
         for i,(icon,name) in enumerate((("chat","Chat"),("sound","Avvisi"),("plus","Note"),
                                        ("history","Timer"),("wave","Spotify"),("mic","Chiamate"),
-                                       ("plus","File"))):
+                                       ("plus","File"),("chip","Oggi"))):
             key = Button(icon,name,width=115,height=36)
             def select(_,page=i):
                 menu.close()
@@ -551,7 +667,7 @@ class Orb(QWidget):
         self._phase += dt*LOOK.motion*(1+self.level*1.1)
         self.chat.tab.phase = self._phase
         self.chat.tab.energy = self.level
-        if self.chat.isVisible():
+        if self.chat.isVisible() and LOOK.motion:
             self.chat.tab.update()
         if self.destination is not None and self.press is None:
             delta = self.destination - self.pos()
@@ -600,10 +716,10 @@ class Orb(QWidget):
             self.press = None
 
     def open_page(self,index):
-        self.chat.pages.select(index)
-        self.open_chat()
+        self.open_chat(index)
 
-    def open_chat(self):
+    def open_chat(self,index=0):
+        self.chat.pages.select(index)
         self.island.setChecked(True)
         self.set_visible(True)
         self.chat.expand(True)

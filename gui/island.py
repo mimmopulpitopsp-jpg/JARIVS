@@ -32,16 +32,15 @@ class Island(QStackedWidget):
         self.finished.connect(self.receive)
         self.next_music = 0
         self.prefs = QSettings("Jarvis", "Island")
-        names = ("Chat", "Avvisi", "Note", "Timer", "Spotify", "Chiamate", "File")
-        self.tabs = row(parent_layout, [(name, lambda i=i: self.select(i))
-                                       for i, name in enumerate(names)])
-        for tab in self.tabs:
-            tab.setProperty("section", True)
-            tab.setCheckable(True)
-        parent_layout.addWidget(self, 1)
+        from gui.notch import Navigation, Overview
+        self.nav=Navigation(("Chat","Avvisi","Note","Timer","Spotify","Chiamate","File","Oggi"),self.select)
+        self.tabs=self.nav.tabs
+        parent_layout.addWidget(self,1)
+        parent_layout.addWidget(self.nav)
         self.addWidget(chat)
         alerts = self.page()
         self.inbox = QTextBrowser()
+        self.inbox.setPlaceholderText("Le notifiche di Jarvis appariranno qui.")
         alerts.addWidget(self.inbox)
         row(alerts, [("Notifiche Windows", lambda: self.plugin("notification_reader", "list")),
                      ("Pulisci", self.inbox.clear)])
@@ -53,7 +52,7 @@ class Island(QStackedWidget):
         notes.addWidget(self.notes)
         timer = self.page()
         self.time_label = QLabel()
-        self.time_label.setFont(px_font(28))
+        self.time_label.setStyleSheet("font-size:36px;font-weight:600;letter-spacing:1px")
         self.time_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         timer.addWidget(self.time_label)
         self.minutes = QSpinBox()
@@ -67,7 +66,15 @@ class Island(QStackedWidget):
         music = self.page()
         self.track = {}
         meta = QHBoxLayout()
-        self.cover = QLabel("♪")
+        self.cover = QLabel()
+        from PyQt6.QtGui import QPixmap,QPainter
+        from gui.notch import icon
+        self.placeholder=QPixmap(44,44)
+        self.placeholder.fill(Qt.GlobalColor.transparent)
+        painter=QPainter(self.placeholder)
+        icon(painter,"Spotify",22,22,32,C.WHITE)
+        painter.end()
+        self.cover.setPixmap(self.placeholder)
         self.cover.setFixedSize(80,80)
         self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover.setStyleSheet(f"background:{C.PANEL2};border-radius:11px;font:30px 'Segoe UI Symbol';color:{C.PRI}")
@@ -75,7 +82,9 @@ class Island(QStackedWidget):
         self.song = QLabel("Spotify")
         self.song.setWordWrap(True)
         self.song.setTextFormat(Qt.TextFormat.PlainText)
-        self.song.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.song.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        self.song.setFont(px_font(15))
+        meta.setSpacing(18)
         meta.addWidget(self.song,1)
         music.addLayout(meta,1)
         progress = QHBoxLayout()
@@ -88,16 +97,25 @@ class Island(QStackedWidget):
         for w in (self.position,self.progress,self.duration):
             progress.addWidget(w)
         music.addLayout(progress)
-        self.music_buttons=row(music, [(title, lambda a=action: self.plugin("spotify_control", a))
-                    for title, action in (("Precedente", "previous"), ("Riprendi", "resume"),
-                                          ("Pausa", "pause"), ("Stop","stop"), ("Avanti", "next"))])
+        from gui.studio import Key
+        controls = QHBoxLayout()
+        controls.addStretch()
+        self.music_buttons=[]
+        for symbol,title,action in (("prev","Precedente","previous"),("play","Riprendi","resume"),
+                                    ("pause","Pausa","pause"),("stop","Stop","stop"),("next","Avanti","next")):
+            button=Key(symbol,title,lambda _,a=action:self.plugin("spotify_control",a))
+            controls.addWidget(button)
+            self.music_buttons.append(button)
+        controls.addStretch()
+        music.addLayout(controls)
         from gui.calls import Calls
         self.calls = Calls(self.prefs,row)
         self.addWidget(self.calls)
         from gui.file_shelf import FileShelf
         self.shelf = FileShelf()
         self.addWidget(self.shelf)
-        self.select(0)
+        self.addWidget(Overview(self))
+        self.select(7)
 
     def page(self):
         page = QWidget()
@@ -115,18 +133,18 @@ class Island(QStackedWidget):
             self.effect.setOpacity(1.)
             self.setGraphicsEffect(self.effect)
             self.fade = QPropertyAnimation(self.effect,b"opacity",self)
-            self.fade.setStartValue(.28)
+            self.fade.setStartValue(.05)
             self.fade.setEndValue(1.)
-            self.fade.setDuration(190)
+            self.fade.setDuration(250)
             self.fade.setEasingCurve(QEasingCurve.Type.OutCubic)
         if self.isVisible() and index!=self.currentIndex() and LOOK.motion:
             self.fade.stop()
             self.fade.start()
         self.setCurrentIndex(index)
-        for i, tab in enumerate(self.tabs):
-            tab.setChecked(i == index)
+        self.nav.select(index)
         if index == 1:
             self.tabs[1].setText("Avvisi")
+            self.tabs[1].setAccessibleName("Avvisi")
         if index == 2:
             self.notes.setFocus()
         if index == 4:
@@ -182,7 +200,7 @@ class Island(QStackedWidget):
             from PyQt6.QtGui import QPixmap
             track=result if isinstance(result,dict) else {}
             if track.get("key")!=self.track.get("key"):
-                self.cover.setText("♪")
+                self.cover.setPixmap(self.placeholder)
             if track.get("cover"):
                 pix=QPixmap()
                 if pix.loadFromData(track["cover"]):
@@ -250,4 +268,5 @@ class Island(QStackedWidget):
     def notify(self, line):
         if line.startswith(("AVVISO:", "ERR:", "NET:")):
             self.inbox.setPlainText((line+"\n"+self.inbox.toPlainText())[:3000])
-            self.tabs[1].setText("Avvisi •")
+            self.tabs[1].setText("Avvisi nuovi")
+            self.tabs[1].setAccessibleName("Avvisi, nuovi messaggi")

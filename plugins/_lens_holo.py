@@ -18,33 +18,9 @@ def pen(qp, c, a, w):
     qp.setPen(p); qp.setBrush(Qt.BrushStyle.NoBrush)
 
 def orb(qp, x, y, t, level, c):
-    """A miniature of the TV core, with two independently precessing bands."""
-    from gui.plasma import paint
-    qp.save()
-    qp.translate(x,y)
-    radius = 27 + 1.1*math.sin(t*1.7)
-    for front in (False,True):
-        for i in range(2):
-            qp.save()
-            qp.rotate((-32 if i else 35)+15*math.sin(t*.6+i))
-            width, height = 41 + level*2, 11+4*math.sin(t*.9+i)
-            rect = QRectF(-width,-height,2*width,2*height)
-            for w,a in ((6,24),(1.4,210 if front else 108)):
-                pen(qp,c,a,w)
-                qp.drawArc(rect,180*16 if front else 0,180*16)
-            angle = (t*(1.25+i*.27)+i*math.pi)%math.tau
-            if (angle>math.pi) == front:
-                pt = QPointF(width*math.cos(angle),-height*math.sin(angle))
-                pen(qp,c,80,8)
-                qp.drawPoint(pt)
-                pen(qp,QColor("white"),250,3.8)
-                qp.drawPoint(pt)
-            qp.restore()
-        if not front:
-            paint(qp,0,0,radius,t,level,compact=True)
-            pen(qp,QColor("white"),166,1.8)
-            qp.drawArc(QRectF(-23,-23,46,46),92*16,51*16)
-    qp.restore()
+    from gui.pearl import paint
+    radius=35+level*1.5
+    paint(qp,x,y,radius,t,level,c,mini=True)
     return QPointF(x-radius,y)
 
 
