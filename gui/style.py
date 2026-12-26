@@ -3,12 +3,8 @@
 Everything visual that more than one panel needs lives here, so the HUD has
 one voice instead of forty slightly different ones.
 
-Type. No font files ship with the app, and none are downloaded: each role
-names a list of families and Qt takes the first one the system has. Windows
-has Bahnschrift, a DIN-style face that suits a HUD; macOS and Linux fall
-through to their own sans. Numbers use a monospace so they do not jitter
-while they change.
-
+Type. Outfit ships with the desktop. Platform fonts provide glyph fallbacks.
+Tabular readouts can request a fixed-width face.
 Colour. Stylesheets only ever use the palette's own hex values, because the
 live re-theme (theme.retheme_all_widgets) works by replacing those exact
 strings. Anything mixed or translucent is painted, and painting reads the
@@ -21,11 +17,11 @@ from PyQt6.QtGui import QColor, QFont, QPolygonF
 
 from gui.theme import C
 
-DISPLAY_FAMILIES = ["Bahnschrift", "Segoe UI", "SF Pro Display", "Helvetica Neue",
+DISPLAY_FAMILIES = ["Segoe UI Variable Display", "Bahnschrift", "Outfit", "Segoe UI", "SF Pro Display", "Helvetica Neue",
                     "Noto Sans", "DejaVu Sans"]
 MONO_FAMILIES = ["Cascadia Mono", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono",
                  "Courier New"]
-DISPLAY_CSS = ("'Bahnschrift', 'Segoe UI', 'SF Pro Display', 'Helvetica Neue', "
+DISPLAY_CSS = ("'Segoe UI Variable Display', 'Bahnschrift', 'Outfit', 'Segoe UI', 'SF Pro Display', 'Helvetica Neue', "
                "'Noto Sans', 'DejaVu Sans', sans-serif")
 MONO_CSS = "'Cascadia Mono', 'Consolas', 'SF Mono', 'Menlo', 'DejaVu Sans Mono', monospace"
 
@@ -62,15 +58,31 @@ def mono_font(size: float, weight=None) -> QFont:
     return f
 
 
+_fonts_loaded = False
+
+def load_fonts():
+    """Registra il font Outfit incluso in gui/fonts (serve la QApplication)."""
+    global _fonts_loaded
+    if not _fonts_loaded:
+        _fonts_loaded = True
+        from pathlib import Path
+        from PyQt6.QtGui import QFontDatabase
+        for f in (Path(__file__).parent / "fonts").glob("*.ttf"):
+            QFontDatabase.addApplicationFont(str(f))
+
 def px_font(px: float, weight=QFont.Weight.Normal, mono: bool = False,
             spacing: float = 0.0) -> QFont:
     """A face at a pixel size, for painted widgets that lay text out by pixel."""
+    load_fonts()
     f = QFont()
-    f.setFamilies(MONO_FAMILIES if mono else DISPLAY_FAMILIES)
-    f.setPixelSize(max(1, int(px)))
+    f.setFamilies(DISPLAY_FAMILIES)
+    if mono:
+        f.setFamilies(MONO_FAMILIES)
+    f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    f.setPixelSize(max(1, int(px) + 1))
     _apply_weight(f, weight)
     if spacing:
-        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, float(spacing))
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, float(spacing) * 0.35)
     return f
 
 
@@ -111,30 +123,30 @@ def btn_css(kind: str = "dim", align: str = "left") -> str:
     kind: "primary" (the main action), "dim" (ordinary), "on" / "off" (a switch),
     "choice" (one of two equal options — neither reads as disabled)."""
     pad = "padding: 0 10px;" if align == "left" else "padding: 0 6px;"
-    base = f"text-align: {align}; {pad} border-radius: 0px;"
+    base = f"text-align: {align}; {pad} border-radius: 12px;"
     if kind == "primary":
         return f"""
             QPushButton {{ background: {C.PRI_GHO}; color: {C.PRI};
-                border: 1px solid {C.PRI_DIM}; border-left: 3px solid {C.PRI}; {base} }}
+                border: 1px solid {C.PRI_DIM}; {base} }}
             QPushButton:hover {{ border-color: {C.PRI}; color: {C.WHITE}; }}
             QPushButton:disabled {{ color: {C.TEXT_DIM}; border-color: {C.BORDER}; }}"""
     if kind == "on":
         return f"""
             QPushButton {{ background: {C.PANEL2}; color: {C.GREEN};
-                border: 1px solid {C.GREEN_D}; border-left: 3px solid {C.GREEN}; {base} }}
+                border: 1px solid {C.GREEN_D}; {base} }}
             QPushButton:hover {{ border-color: {C.GREEN}; }}
             QPushButton:disabled {{ color: {C.TEXT_DIM}; border-color: {C.BORDER}; }}"""
     if kind == "choice":
         return f"""
             QPushButton {{ background: {C.PANEL2}; color: {C.PRI};
-                border: 1px solid {C.BORDER_A}; border-left: 3px solid {C.PRI_DIM}; {base} }}
+                border: 1px solid {C.BORDER_A}; {base} }}
             QPushButton:hover {{ color: {C.WHITE}; border-color: {C.BORDER_B}; }}"""
     # "dim" and "off"
     return f"""
         QPushButton {{ background: {C.PANEL}; color: {C.TEXT_MED if kind == 'dim' else C.TEXT_DIM};
-            border: 1px solid {C.BORDER}; border-left: 3px solid {C.BORDER_A}; {base} }}
+            border: 1px solid {C.BORDER}; {base} }}
         QPushButton:hover {{ color: {C.PRI}; border-color: {C.BORDER_B};
-            border-left: 3px solid {C.PRI_DIM}; }}
+            }}
         QPushButton:disabled {{ color: {C.TEXT_DIM}; border-color: {C.BORDER}; }}"""
 
 

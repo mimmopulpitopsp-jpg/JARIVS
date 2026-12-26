@@ -7,14 +7,14 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg:      #07090f;
+      --bg:      #040d24;
       --surface: rgba(255,255,255,0.04);
-      --border:  rgba(255,255,255,0.07);
-      --accent:  #6366f1;
-      --adim:    rgba(99,102,241,0.14);
-      --text:    #dde3ed;
-      --muted:   #5e6a7e;
-      --green:   #22c55e;
+      --border:  #24476a;
+      --accent:  #56dfff;
+      --adim:    rgba(86,223,255,0.14);
+      --text:    #deeeff;
+      --muted:   #8baacb;
+      --green:   #49ebc3;
       --gdim:    rgba(34,197,94,0.14);
     }
     html, body {
@@ -27,7 +27,7 @@
     header {
       flex-shrink: 0; display: flex; align-items: center; gap: 10px;
       padding: 12px 16px; border-bottom: 1px solid var(--border);
-      background: rgba(7,9,15,0.95);
+      background: rgba(4,13,36,0.95);
     }
     .logo { font-size: 15px; font-weight: 700; letter-spacing: 6px; }
     .logo em { color: var(--accent); font-style: normal; }
@@ -55,7 +55,7 @@
     .tabs {
       flex-shrink: 0; display: flex; gap: 6px; padding: 8px 10px;
       overflow-x: auto; border-bottom: 1px solid var(--border);
-      background: rgba(7,9,15,0.95);
+      background: rgba(4,13,36,0.95);
     }
     .tab {
       flex: 1; min-width: max-content; padding: 9px 13px;
@@ -78,15 +78,23 @@
     .mouse-pad {
       width: 100%; max-width: 720px; height: 72vh; max-height: 640px; min-height: 280px;
       margin: 0 auto 12px; display: grid; place-items: center;
-      border: 1px solid rgba(99,102,241,.55); border-radius: 14px;
+      border: 1px solid rgba(86,223,255,.55); border-radius: 14px;
       background:
-        linear-gradient(rgba(99,102,241,.07) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(99,102,241,.07) 1px, transparent 1px),
-        rgba(99,102,241,.06);
+        linear-gradient(rgba(86,223,255,.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(86,223,255,.07) 1px, transparent 1px),
+        rgba(86,223,255,.06);
       background-size: 24px 24px; color: var(--muted); font-size: 12px;
       touch-action: none; user-select: none; -webkit-user-select: none;
     }
+    .mouse-speed { display:flex; align-items:center; gap:12px; font-size:13px;
+      color:var(--text); margin-top:10px; min-height:36px; }
+    .mouse-speed input { flex:1; min-width:60px; height:32px; accent-color:var(--accent); margin:0; }
+    .mouse-speed output { min-width:40px; text-align:right; color:var(--accent); font-variant-numeric:tabular-nums; }
     .remote-actions { display: flex; gap: 9px; }
+    .remote-keys { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:12px; }
+    .remote-keys .remote-btn { padding:9px 2px;min-height:43px;min-width:0;font-size:13px }
+    #screen-preview {touch-action:manipulation;cursor:crosshair}
+    @media(prefers-reduced-motion:no-preference){.remote-keys button:active{transform:scale(.92)}}
     .remote-btn {
       flex: 1; padding: 12px; border: 1px solid var(--border);
       border-radius: 10px; color: var(--text); background: var(--surface);
@@ -117,7 +125,7 @@
     #screen-frame.css-fullscreen #screen-preview { width: 100%; height: 100%; max-width: none; max-height: none; }
     .screen-exit-fullscreen {
       display: none; position: absolute; z-index: 1; top: 12px; right: 12px;
-      width: auto; padding: 10px 14px; background: rgba(7,9,15,.88);
+      width: auto; padding: 10px 14px; background: rgba(4,13,36,.88);
     }
     #screen-frame:fullscreen .screen-exit-fullscreen,
     #screen-frame.css-fullscreen .screen-exit-fullscreen { display: block; }
@@ -138,7 +146,7 @@
     main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
     .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.55; animation: pop 0.18s ease; }
     @keyframes pop { from { opacity:0; transform:translateY(4px); } }
-    .msg-j   { align-self:flex-start; background:var(--adim);   border:1px solid rgba(99,102,241,0.18); border-bottom-left-radius:4px; }
+    .msg-j   { align-self:flex-start; background:var(--adim);   border:1px solid rgba(86,223,255,0.18); border-bottom-left-radius:4px; }
     .msg-u   { align-self:flex-end;   background:var(--surface); border:1px solid var(--border);        border-bottom-right-radius:4px; }
     .msg-sys { align-self:center; font-size:11px; color:var(--muted); padding:2px 0; background:transparent; border:none; letter-spacing:0.3px; }
     .lbl { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; margin-bottom:4px; }
@@ -165,9 +173,10 @@
     .fc-status.err  { color: #f87171; }
     .fc-dl { display:block; margin-top:6px; font-size:11px; color:var(--accent); text-decoration:none; font-weight:600; }
     .fc-dl:hover { opacity: 0.8; }
+    .fc-preview { display:block; max-width:220px; max-height:220px; object-fit:contain; border-radius:8px; margin-top:8px; }
 
     /* ── FOOTER ── */
-    footer { flex-shrink:0; padding:10px 14px; border-top:1px solid var(--border); background:rgba(7,9,15,0.95); display:flex; gap:8px; align-items:center; }
+    footer { flex-shrink:0; padding:10px 14px; border-top:1px solid var(--border); background:rgba(4,13,36,0.95); display:flex; gap:8px; align-items:center; }
     #inp { flex:1; padding:11px 14px; background:var(--surface); border:1.5px solid var(--border); border-radius:12px; color:var(--text); font-size:14px; outline:none; transition:border-color 0.15s; }
     #inp:focus { border-color: var(--accent); }
     #inp::placeholder { color: var(--muted); }
@@ -219,11 +228,145 @@
       pointer-events:none; white-space:nowrap;
     }
     #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+      #diag-page #diag-stats{grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr))}
+    #diag-page .metric{display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:600}
+    #diag-page strong{font:500 26px/1.4 system-ui;color:var(--tone)}
+    #diag-page .usage{margin:12px 0;height:6px;border-radius:6px;background:#859dc429;overflow:hidden}
+    #diag-page .usage div{height:100%;border-radius:6px;background:var(--tone);transform-origin:left}
+    #diag-page summary{cursor:pointer;margin:0;padding:5px 0}
+    #diag-grid{align-items:start}
+    @media(prefers-reduced-motion:no-preference){
+      @keyframes meterIn{from{transform:scaleX(0)}}
+      @keyframes paneIn{from{opacity:0;translate:0 12px}}
+      #diag-page .usage div{animation:meterIn .68s cubic-bezier(.15,.83,.3,1)}
+      .page.active,details[open]>*:not(summary){animation:paneIn .34s ease-out}
+      button:active{scale:.95}
+    }
+  </style>
+  <style id="jarvis-ultimate-styles">
+    .tabs { overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { white-space: nowrap; }
+    .ju-page {
+      padding: 18px; overflow-y: auto; align-items: stretch !important; justify-content: flex-start !important;
+      background:
+        radial-gradient(ellipse at 12% 18%, rgba(20, 128, 140, 0.34), transparent 48%),
+        radial-gradient(ellipse at 85% 24%, rgba(168, 56, 82, 0.28), transparent 46%),
+        radial-gradient(ellipse at 50% 92%, rgba(44, 24, 96, 0.42), transparent 55%),
+        #070a12;
+    }
+    .ju-wrap { max-width: 1220px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 40px; }
+    .ju-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+    .ju-title { font-size: 16px; font-weight: 700; letter-spacing: 0.4px; color: #f1f5f9; }
+    .ju-sub { font-size: 12px; color: #94a3b8; }
+    .ju-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .ju-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+    .ju-stat {
+      background: rgba(12, 18, 30, 0.55); border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(14px);
+    }
+    .ju-stat-lbl { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #94a3b8; }
+    .ju-stat-val { font-size: 20px; font-weight: 700; color: #f8fafc; margin-top: 4px; }
+    .ju-section-title {
+      font-size: 13px; font-weight: 700; color: #cbd5e1; margin: 4px 0 8px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .ju-section-title::after { content: ""; flex: 1; height: 2px; border-radius: 2px; background: rgba(255,255,255,0.09); }
+    .ju-card {
+      background: rgba(10, 16, 28, 0.52); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px; padding: 14px; backdrop-filter: blur(16px);
+    }
+    .ju-pill-row {
+      display: flex; align-items: center; gap: 12px; width: 100%;
+      background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 999px; padding: 7px 14px 7px 8px; margin-bottom: 8px;
+      transition: background 0.2s, border-color 0.2s, transform 0.15s;
+    }
+    .ju-pill-row:hover { background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.16); }
+    .ju-pill-icon {
+      width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,0.09); color: #cbd5e1; font-size: 16px;
+      border: none; cursor: pointer; transition: all 0.2s;
+    }
+    .ju-pill-icon.on {
+      background: #f59e0b; color: #0f172a;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.58);
+    }
+    .ju-pill-icon.light-on {
+      background: #38bdf8; color: #082f49;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.58);
+    }
+    .ju-pill-meta { flex: 1; min-width: 0; }
+    .ju-pill-name { font-size: 13px; font-weight: 600; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ju-pill-sub { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ju-telemetry { display: flex; gap: 10px; font-size: 12px; font-weight: 600; color: #e2e8f0; white-space: nowrap; }
+    .ju-telemetry .dim { color: #94a3b8; font-weight: 500; }
+    .ju-cover-btns { display: flex; gap: 6px; }
+    .ju-mini-btn {
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+      color: #f1f5f9; border-radius: 999px; padding: 5px 10px; font-size: 11px; cursor: pointer;
+    }
+    .ju-mini-btn:hover { background: rgba(56,189,248,0.22); border-color: rgba(56,189,248,0.45); }
+    .ju-mini-btn.accent { background: rgba(14,165,233,0.25); border-color: rgba(56,189,248,0.5); color: #bae6fd; }
+    .ju-mini-btn.danger { background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.45); color: #fecaca; }
+    .ju-input, .ju-select {
+      background: rgba(15,23,42,0.75); border: 1px solid rgba(255,255,255,0.14);
+      color: #f1f5f9; border-radius: 10px; padding: 8px 10px; font-size: 12px; outline: none;
+    }
+    .ju-form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .ju-badge {
+      display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+      text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.09); color: #cbd5e1;
+    }
+    .ju-badge.ok { background: rgba(34,197,94,0.2); color: #86efac; }
+    .ju-badge.warn { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .ju-badge.err { background: rgba(239,68,68,0.2); color: #fca5a5; }
+    .ju-badge.info { background: rgba(56,189,248,0.2); color: #7dd3fc; }
+    .ju-accordion summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 2px; font-size: 12px; color: #e2e8f0; }
+    .ju-empty { padding: 14px; border-radius: 14px; background: rgba(15,23,42,0.45); color: #94a3b8; font-size: 12px; text-align: center; border: 1px dashed rgba(255,255,255,0.12); }
+    .ju-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .ju-table th, .ju-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #24476a; vertical-align: middle; }
+    .ju-table th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: #94a3b8; }
+    .ju-accent-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); cursor: pointer; }
+  </style>
+  <style>
+    body.embedded header,body.embedded .tabs{display:none}
+    body.embedded .ju-page{background:none;padding:12px}
+    body.embedded .ju-grid{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+    body.embedded .ju-card,body.embedded .ju-wrap{min-width:0;overflow:auto}
+    body.embedded .ju-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    body.embedded{background:#050e1d}
+    body.embedded.black{background:black}
+    body.embedded .remote-card,body.embedded .ju-card{border-radius:22px;background:#10223899}
+    body.embedded .remote-page{padding:10px}
+    body.embedded .remote-title{font-size:17px;font-weight:550;letter-spacing:-.3px}
+    body.embedded .remote-help{font-size:14px;line-height:1.55;color:#aabed2}
+    body.embedded .remote-btn,body.embedded .ju-btn{font-size:14px;border-radius:22px;min-height:44px}
+    body.embedded .mouse-pad{border:1px solid #95d7ff29;border-radius:22px;height:clamp(170px,calc(100dvh - 264px),56dvh);min-height:170px;
+        background:radial-gradient(circle,#9eceff26 1px, transparent 1.5px) 0 0/19px 19px, #020c18}
+    body.embedded .mouse-pad span{color:#d7e8f6;padding:10px 16px;border-radius:25px;background:#0b1c2f;font-size:14px}
+    body.embedded .ju-head,body.embedded .ju-form-row{min-width:0}
+    body.embedded .ju-input{min-width:0}
+    body.embedded .ju-card{border:1px solid #cceeff15;box-shadow:none}
+    body.embedded .ju-sub{font-size:13px;color:#aabed2}
+    body.embedded .ju-grid,body.embedded .ju-wrap{gap:12px}
+
+    body.embedded .ju-table{font-size:12px}
+    body.embedded .ju-table td,body.embedded .ju-table th{padding:7px}
+    body.embedded .btn-wake{display:none}
+    body.embedded footer{padding:10px;gap:6px}
+    body.embedded #inp{min-width:0}
+    body.embedded .page.active{animation:appear .24s ease-out}
+    @keyframes appear{from{opacity:0;transform:translateY(8px)}}
+    @media(prefers-reduced-motion:reduce){body.embedded .page.active{animation:none}}
   </style>
 </head>
 <body>
   <div id="toast"></div>
   <header>
+    <a href="/" style="color:var(--accent);text-decoration:none">‹ Voce</a>
     <div class="logo"><em>J</em>ARVIS</div>
     <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
     <div class="enc-badge" id="enc">AES-GCM</div>
@@ -236,6 +379,14 @@
   </header>
   <nav class="tabs" aria-label="Remote dashboard pages">
     <button class="tab active" data-page="chat-page">Chat</button>
+    <button class="tab" data-page="smarthome-page">Smart Home</button>
+    <button class="tab" data-page="plugs-page">Prese Smart</button>
+    <button class="tab" data-page="automations-page">Automazioni</button>
+    <button class="tab" data-page="plugins-page">Plugin</button>
+    <button class="tab" data-page="apps-page">App</button>
+    <button class="tab" data-page="security-page">Sicurezza</button>
+    <button class="tab" data-page="diag-page">Sistema</button>
+    <button class="tab" data-page="development-page">Sviluppo</button>
     <button class="tab" data-page="mouse-page">Mouse pad</button>
     <button class="tab" data-page="screen-page">Schermo</button>
     <button class="tab" data-page="control-page">Audio / Power</button>
@@ -243,17 +394,17 @@
   <section id="chat-page" class="page active">
     <main id="feed"></main>
     <footer>
-      <input id="inp" placeholder="Send a command to JARVIS…" autocomplete="off">
+      <input id="inp" placeholder="Chiedi a Jarvis…" autocomplete="off">
       <label class="btn-attach" for="file-inp" title="Send file">📎</label>
       <input type="file" id="file-inp" multiple accept="*/*" style="display:none">
-      <button class="btn btn-wake" id="wake" onclick="doWake()">WAKE</button>
-      <button class="btn btn-send" onclick="doSend()">SEND</button>
+      <button class="btn btn-wake" id="wake" onclick="doWake()">Sveglia</button>
+      <button class="btn btn-send" onclick="doSend()">Invia</button>
     </footer>
   </section>
   <section id="mouse-page" class="page remote-page">
     <div class="remote-card">
       <div class="remote-title">Touchpad del computer</div>
-      <div class="remote-help">Tocca senza trascinare per fare clic sinistro nel punto attuale. Trascina per spostare il puntatore.</div>
+      <div class="remote-help">Tocca per fare clic. Scorri più velocemente per coprire più distanza.</div>
       <div id="mouse-pad" class="mouse-pad" role="application" aria-label="Computer mouse touchpad">
         <span>Trascina o tocca</span>
       </div>
@@ -261,13 +412,18 @@
         <button class="remote-btn primary" id="left-click">Clic sinistro</button>
         <button class="remote-btn" id="right-click">Clic destro</button>
       </div>
+      <label class="mouse-speed" for="mouse-speed">Sensibilità
+        <input id="mouse-speed" type="range" min="0.5" max="3" step="0.1" value="1.6">
+        <output id="mouse-gain" for="mouse-speed"></output>
+      </label>
       <div id="mouse-status" class="remote-status" aria-live="polite"></div>
+      <div class="remote-keys" aria-label="Tasti del PC"></div>
     </div>
   </section>
   <section id="screen-page" class="page remote-page">
     <div class="remote-card">
       <div class="remote-title">Schermo del computer</div>
-      <div class="remote-help">Video live dello schermo mentre questa schermata è aperta. Tocca 🎤 per parlare con JARVIS.</div>
+      <div class="remote-help">Tocca l’immagine per fare clic. La trasmissione si ferma quando lasci questa schermata.</div>
       <div class="screen-tools">
         <div id="screen-status" class="remote-status" aria-live="polite">Connessione live in corso…</div>
         <button class="remote-btn" id="screen-refresh">Ricollega</button>
@@ -277,15 +433,17 @@
         <canvas id="screen-preview" aria-label="Schermo del computer"></canvas>
         <button class="remote-btn screen-exit-fullscreen" id="screen-fullscreen-exit">Esci da schermo intero</button>
       </div>
+      <div class="remote-keys" aria-label="Tasti del PC"></div>
+      <div id="screen-input" class="remote-status" role="status"></div>
     </div>
   </section>
   <section id="control-page" class="page remote-page">
     <div class="remote-card">
       <div class="remote-title">Controllo JARVIS</div>
-      <div class="remote-help">Metti JARVIS in sleep o riattivalo dal telefono. Sleep richiede la wake word attiva.</div>
+      <div class="remote-help">La modalità riposo richiede la parola di attivazione.</div>
       <div class="remote-actions">
-        <button class="remote-btn primary" id="jarvis-wake">Wake</button>
-        <button class="remote-btn" id="jarvis-sleep">Sleep</button>
+        <button class="remote-btn primary" id="jarvis-wake">Sveglia</button>
+        <button class="remote-btn" id="jarvis-sleep">Riposo</button>
       </div>
       <div id="jarvis-status" class="remote-status" aria-live="polite"></div>
       <div class="power-separator"></div>
@@ -300,7 +458,7 @@
       <div id="volume-status" class="remote-status" aria-live="polite"></div>
       <div class="power-separator"></div>
       <div class="remote-title">Alimentazione</div>
-      <div class="remote-help">La richiesta parte solo dopo la conferma; su Windows è previsto un conto alla rovescia di 10 secondi.</div>
+      <div class="remote-help">Conferma prima di procedere. Windows attende 10 secondi.</div>
       <div class="remote-actions">
         <button class="remote-btn danger" id="shutdown-button">Spegni</button>
         <button class="remote-btn danger" id="restart-button">Riavvia</button>
@@ -309,19 +467,216 @@
     </div>
   </section>
 
+  <section id="smarthome-page" class="page ju-page">
+    <div class="ju-wrap">
+      <div class="ju-head">
+        <div>
+          <div class="ju-title">Casa connessa</div>
+          <div class="ju-sub" id="ha-conn-summary">Home Assistant — verifica stato...</div>
+        </div>
+        <div class="ju-form-row">
+          <button class="ju-mini-btn accent" onclick="juRefreshHA()">Aggiorna</button>
+          <button class="ju-mini-btn danger" onclick="juNonEssentialOff()">Spegni non essenziali</button>
+        </div>
+      </div>
+
+      <div class="ju-card" id="ha-setup-card">
+        <div class="ju-section-title">Connessione Home Assistant (REST + WebSocket)</div>
+        <div class="ju-form-row">
+          <input id="ha-url" class="ju-input" style="flex:1;min-width:210px" placeholder="http://homeassistant.local:8123">
+          <input id="ha-token" class="ju-input" type="password" style="flex:1;min-width:210px" placeholder="Long-Lived Access Token (crittografato)">
+          <label class="ju-sub" style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="ha-ssl" checked> SSL</label>
+          <button class="ju-mini-btn accent" onclick="juSaveHAConfig()">Salva &amp; Connetti</button>
+        </div>
+        <div id="ha-setup-msg" class="ju-sub" style="margin-top:6px">Un solo connettore gestisce Tapo, Shelly, Sonoff, IKEA, Meross, Aqara, Tuya, SwitchBot, Eve, Hue, ESPHome, Zigbee, Z-Wave e Wi-Fi.</div>
+      </div>
+
+      <div class="ju-stats" id="ha-stats"></div>
+      <div class="ju-grid" id="ha-rooms-grid"></div>
+      <div class="ju-grid">
+        <div class="ju-card"><div class="ju-section-title">Tapparelle / Cover</div><div id="ha-covers-list"></div></div>
+        <div class="ju-card"><div class="ju-section-title">Batterie &amp; Sensori</div><div id="ha-batteries-list"></div></div>
+        <div class="ju-card"><div class="ju-section-title">Scenari &amp; Automazioni</div><div id="ha-scenes-list"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="plugs-page" class="page ju-page">
+    <div class="ju-wrap">
+      <div class="ju-head">
+        <div>
+          <div class="ju-title">Smart Plug Manager</div>
+          <div class="ju-sub">Tutte le prese smart e gli interruttori tramite Home Assistant — modifica categoria, stanza e blocco essenziale.</div>
+        </div>
+        <div class="ju-form-row">
+          <input id="plug-filter" class="ju-input" placeholder="Filtra presa o stanza..." oninput="juRenderPlugs()">
+          <button class="ju-mini-btn accent" onclick="juRefreshHA()">Rileva prese</button>
+          <button class="ju-mini-btn danger" onclick="juNonEssentialOff()">Spegni non essenziali</button>
+        </div>
+      </div>
+      <div class="ju-card" id="plugs-container"><div class="ju-empty">Connetti Home Assistant per rilevare automaticamente le prese smart.</div></div>
+      <div class="ju-card">
+        <div class="ju-section-title">Gruppi personalizzati di prese</div>
+        <div class="ju-form-row" style="margin-bottom:10px">
+          <input id="grp-name" class="ju-input" style="min-width:170px" placeholder="Nome gruppo (es. Zona TV)">
+          <input id="grp-entities" class="ju-input" style="flex:1;min-width:200px" placeholder="entity_id separati da virgola (es. switch.tv, switch.soundbar)">
+          <button class="ju-mini-btn accent" onclick="juSaveGroup()">Salva gruppo</button>
+        </div>
+        <div id="plug-groups-list"></div>
+      </div>
+      <div class="ju-card">
+        <div class="ju-section-title">Programmazione &amp; Timer rapido</div>
+        <div class="ju-form-row">
+          <select id="sched-entity" class="ju-select" style="min-width:200px"></select>
+          <select id="sched-svc" class="ju-select"><option value="turn_off">Spegni</option><option value="turn_on">Accendi</option></select>
+          <input id="sched-time" class="ju-input" type="time" value="23:00">
+          <button class="ju-mini-btn accent" onclick="juAddSchedule()">Salva orario</button>
+          <input id="timer-sec" class="ju-input" type="number" min="5" value="300" style="width:90px">
+          <button class="ju-mini-btn" onclick="juAddTimer()">Timer (sec)</button>
+        </div>
+        <div id="sched-list" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="automations-page" class="page ju-page">
+    <div class="ju-wrap">
+      <div class="ju-head">
+        <div>
+          <div class="ju-title">Automation Center &amp; Autopilot</div>
+          <div class="ju-sub">Automazioni Home Assistant reali e regole locali con condizioni ed eccezioni.</div>
+        </div>
+        <button class="ju-mini-btn accent" onclick="juRefreshHA()">Aggiorna</button>
+      </div>
+      <div class="ju-card">
+        <div class="ju-section-title">Nuova automazione locale</div>
+        <div class="ju-form-row">
+          <input id="auto-name" class="ju-input" style="min-width:170px" placeholder="Nome (es. Esco di casa)">
+          <input id="auto-trigger" class="ju-input" style="flex:1;min-width:160px" placeholder="Trigger (es. assenza / 23:00)">
+          <input id="auto-condition" class="ju-input" style="flex:1;min-width:160px" placeholder="Condizione (es. dopo tramonto)">
+          <input id="auto-exception" class="ju-input" style="flex:1;min-width:150px" placeholder="Eccezione (es. frigo)">
+          <button class="ju-mini-btn accent" onclick="juSaveAutomation()">Aggiungi</button>
+        </div>
+      </div>
+      <div class="ju-grid">
+        <div class="ju-card"><div class="ju-section-title">Automazioni Home Assistant</div><div id="auto-ha-list"></div></div>
+        <div class="ju-card"><div class="ju-section-title">Automazioni locali JARVIS</div><div id="auto-local-list"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="plugins-page" class="page ju-page">
+    <div class="ju-wrap">
+      <div class="ju-head">
+        <div><div class="ju-title">Universal Plugin Manager</div><div class="ju-sub" id="plugins-summary">Caricamento...</div></div>
+        <input id="plugin-search" class="ju-input" placeholder="Cerca plugin o categoria..." oninput="juRenderPlugins()">
+      </div>
+      <div class="ju-card" style="overflow-x:auto"><div id="plugins-list"></div></div>
+    </div>
+  </section>
+
+  <section id="apps-page" class="page ju-page">
+    <div class="ju-wrap">
+      <div class="ju-head">
+        <div><div class="ju-title">Universal App Integrations</div><div class="ju-sub">Stato reale: plugin attivi, API/OAuth richiesti o launcher sicuri (nessuna API simulata).</div></div>
+        <input id="app-search" class="ju-input" placeholder="Cerca app..." oninput="juRenderApps()">
+      </div>
+      <div id="apps-container" class="ju-grid"></div>
+    </div>
+  </section>
+
+  <section id="security-page" class="page ju-page">
+    <div class="ju-wrap">
+      <div class="ju-head">
+        <div><div class="ju-title">Security Center</div><div class="ju-sub">Token cifrati (DPAPI/AES-GCM), permessi non modificabili dall'AI e registro audit.</div></div>
+        <div class="ju-form-row">
+          <button class="ju-mini-btn accent" onclick="juBackupConfig()">Backup config</button>
+          <button class="ju-mini-btn danger" onclick="juRevokeDevices()">Revoca dispositivi</button>
+          <button class="ju-mini-btn" onclick="juLoadSecurity()">Aggiorna</button>
+        </div>
+      </div>
+      <div id="security-container" class="ju-grid"></div>
+      <div class="ju-card">
+        <div class="ju-section-title">Scanner Prompt-Injection (testi esterni)</div>
+        <div class="ju-form-row">
+          <input id="sec-scan-input" class="ju-input" style="flex:1;min-width:220px" placeholder="Incolla un messaggio o email sospetta da verificare...">
+          <button class="ju-mini-btn accent" onclick="juScanInjection()">Analizza</button>
+        </div>
+        <div id="sec-scan-result" class="ju-sub" style="margin-top:8px"></div>
+      </div>
+      <div class="ju-card">
+        <div class="ju-section-title">File unico API (config/jarvis_integrations.env)</div>
+        <div class="ju-form-row" style="margin-bottom:8px">
+          <div class="ju-sub" id="env-summary" style="flex:1">Caricamento stato chiavi...</div>
+          <button class="ju-mini-btn accent" onclick="juImportEnv()">Importa &amp; Cifra in DPAPI</button>
+        </div>
+        <div id="env-keys-list" style="max-height:220px;overflow-y:auto"></div>
+      </div>
+      <div class="ju-card"><div class="ju-section-title">Registro operazioni (Audit)</div><div id="security-audit"></div></div>
+    </div>
+  </section>
+
+  <section id="development-page" class="page ju-page">
+    <div class="ju-wrap" id="development"></div>
+  </section>
+
+  <section id="diag-page" class="page ju-page">
+    <div class="ju-wrap">
+      <div class="ju-head">
+        <div><div class="ju-title">Prestazioni</div><div class="ju-sub" id="diag-summary">Lettura del sistema…</div></div>
+        <div class="ju-form-row">
+          <button class="ju-accent-dot" style="background:#38bdf8" onclick="juSetAccent('#38bdf8')" title="Cyan"></button>
+          <button class="ju-accent-dot" style="background:#3b82f6" onclick="juSetAccent('#3b82f6')" title="Blu"></button>
+          <button class="ju-accent-dot" style="background:#56dfff" onclick="juSetAccent('#56dfff')" title="Indigo"></button>
+          <button class="ju-mini-btn accent" onclick="juLoadDiag()">Aggiorna</button>
+        </div>
+      </div>
+      <div id="diag-stats" class="ju-stats"></div>
+      <div id="diag-grid" class="ju-grid"></div>
+    </div>
+  </section>
+
   <script>
     // ── Auth — bearer token ───────────────────────────────────────────────────
+    if(window.parent !== window){
+      document.body.classList.add("embedded");
+      document.body.classList.toggle("black", localStorage.jarvisBackdrop==="black");
+    }
     let _authToken  = sessionStorage.getItem('jarvis_token');
     let _sessionKey = sessionStorage.getItem('jarvis_key');
 
+    const _homePC=location.pathname.startsWith("/pc/");
+    const _prefix=_homePC?"/api/bridge":"";
+    function _remoteSocket(path){
+      return _homePC
+        ? new WebSocket("wss://"+location.host+_prefix+path,"jarvis."+_authToken)
+        : new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+path+"?token="+encodeURIComponent(_authToken));
+    }
+    if (_homePC){
+      document.querySelector(".url").textContent="✓ PC";
+      document.addEventListener("click",async event=>{
+        const link=event.target.closest("a.fc-dl");
+        if(!link)return;
+        event.preventDefault();
+        try{
+          const result=await _authFetch(link.pathname);
+          if(!result.ok)throw Error();
+          const a=document.createElement("a");
+          a.download=link.download;
+          a.href=URL.createObjectURL(await result.blob());
+          a.click();
+          setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        }catch{toast("Download non riuscito. Limite di 8 MB.")}
+      });
+    }
     if (!_authToken) {
-      location.replace('/login');
+      if(_homePC)window.top.location.replace('/');else location.replace('/login');
     }
 
     function _authHeader() { return { 'Authorization': `Bearer ${_authToken}` }; }
     function _authFetch(url, opts = {}) {
       opts.headers = Object.assign({}, opts.headers, _authHeader());
-      return fetch(url, opts);
+      return fetch(_prefix+url, opts);
     }
 
     // ── AES-256-GCM encryption (Web Crypto) ──────────────────────────────────
@@ -411,7 +766,7 @@
       if (_deviceRefreshPromise) return _deviceRefreshPromise;
       const deviceToken = localStorage.getItem('jarvis_device_token');
       if (!deviceToken) {
-        location.replace('/login');
+        if(_homePC)window.top.location.replace('/');else location.replace('/login');
         return false;
       }
       _deviceRefreshPromise = (async () => {
@@ -422,13 +777,13 @@
             body: JSON.stringify({ device_token: deviceToken }),
           });
           if (response.status === 401) {
-            location.replace('/login');
+            if(_homePC)window.top.location.replace('/');else location.replace('/login');
             return false;
           }
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const data = await response.json();
           if (!data.ok || !data.token || !data.key) {
-            location.replace('/login');
+            if(_homePC)window.top.location.replace('/');else location.replace('/login');
             return false;
           }
           _authToken = data.token;
@@ -471,12 +826,10 @@
 
     function _connectDashboard() {
       if (document.hidden || (_dashboardWs && _dashboardWs.readyState < 2)) return;
-      const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+
       let socket;
       try {
-        socket = new WebSocket(
-          `${wsProto}://${location.host}/ws?token=${encodeURIComponent(_authToken)}`
-        );
+        socket = _remoteSocket("/ws");
       } catch (error) {
         sys(`Connessione remota non riuscita: ${error.message}`);
         _scheduleDashboardReconnect();
@@ -487,11 +840,12 @@
         if (_dashboardWs !== socket) return;
         _dashboardRetryMs = 1000;
         sys('Sessione remota attiva.');
-        toast('Connesso a JARVIS');
+        if(window.parent===window)toast('Connesso a JARVIS');
       };
       socket.onclose = event => {
         if (_dashboardWs !== socket) return;
         _dashboardWs = null;
+        _resetPointer();
         if (event.code === 4001) _dashboardNeedsRefresh = true;
         sys('Connessione persa — riconnessione automatica…');
         _scheduleDashboardReconnect();
@@ -506,11 +860,14 @@
           sys(`Messaggio remoto non valido: ${error.message}`);
           return;
         }
+        if (m.type === 'pointer_error') _controlStatus(m.error);
+        if (m.type === 'pointer_click') _clickStatus(m.action);
         if (m.type === 'log')           append(m.speaker, m.text);
         if (m.type === 'status')        setStatus(m.state);
         if (m.type === 'wake')          sys('Rilevata parola di attivazione — connessione…');
         if (m.type === 'sys')           sys(m.text);
         if (m.type === 'file_received') _onFileReceived(m);
+        if ((m.type === 'ha_state_changed' || m.type === 'ha_status') && window.juOnHAEvent) window.juOnHAEvent(m);
       };
     }
 
@@ -628,7 +985,7 @@
     }
 
     function esc(s) {
-      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      return juEsc(s);
     }
 
     // ── File helpers ──────────────────────────────────────────────────────────
@@ -675,7 +1032,7 @@
       feed.scrollTop = feed.scrollHeight;
 
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/upload');
+      xhr.open('POST', _prefix+'/api/upload');
       xhr.setRequestHeader('Authorization', `Bearer ${_authToken}`);
 
       xhr.upload.onprogress = (e) => {
@@ -695,7 +1052,7 @@
         if (xhr.status === 200) {
           let savedName = file.name;
           try { savedName = JSON.parse(xhr.responseText).name || file.name; } catch {}
-          const dlUrl = `/uploads/${encodeURIComponent(savedName)}?token=${encodeURIComponent(_authToken)}`;
+          const dlUrl = _homePC?"/uploads/"+encodeURIComponent(savedName):`/uploads/${encodeURIComponent(savedName)}?token=${encodeURIComponent(_authToken)}`;
           if (bar)  { bar.style.width = '100%'; bar.style.background = 'var(--green)'; }
           if (st)   { st.textContent = '✓'; st.className = 'fc-status done'; }
           if (lbl)  lbl.textContent = 'Sent';
@@ -725,7 +1082,10 @@
 
     // File received by another WebSocket client (e.g., second open tab)
     function _onFileReceived(m) {
-      const dlUrl = `/uploads/${encodeURIComponent(m.name)}?token=${encodeURIComponent(_authToken)}`;
+      const dlUrl = _homePC?"/uploads/"+encodeURIComponent(m.name):`/uploads/${encodeURIComponent(m.name)}?token=${encodeURIComponent(_authToken)}`;
+      const imageExt = (m.name.split('.').pop() || '').toLowerCase();
+      const isImage = ['jpg','jpeg','png','gif','webp','bmp','tif','tiff'].includes(imageExt);
+      const previewUrl = dlUrl + (dlUrl.includes('?') ? '&' : '?') + 'preview=1';
       const card  = document.createElement('div');
       card.className = 'msg-file';
       card.innerHTML = `
@@ -734,6 +1094,7 @@
           <div class="fc-lbl">Received</div>
           <div class="fc-name">${esc(m.name)}</div>
           <div class="fc-size">${_fmtSize(m.size)}</div>
+          ${isImage ? `<img class="fc-preview" src="${previewUrl}" alt="Anteprima ${esc(m.name)}" loading="lazy">` : ''}
           <a class="fc-dl" href="${dlUrl}" download="${esc(m.name)}">⬇ Download</a>
         </div>
         <div class="fc-status done">✓</div>
@@ -793,7 +1154,7 @@
         _pages.forEach(page => page.classList.toggle('active', page.id === pageId));
         document.querySelectorAll('.tab').forEach(tab =>
           tab.classList.toggle('active', tab === button));
-        if (pageId === 'mouse-page') _loadRemoteInfo();
+        if (pageId === 'mouse-page' || pageId === 'screen-page') _loadRemoteInfo();
         if (pageId === 'screen-page') _startScreenRefresh();
         else _stopScreenRefresh();
         if (pageId === 'control-page') _loadRemoteVolume();
@@ -801,87 +1162,144 @@
     });
 
     const _mousePad = document.getElementById('mouse-pad');
-    let _mousePointer = null;
-    let _pendingPointerMove = null;
-    let _sendingPointerMove = false;
-    let _pointerMoveError = null;
+    const _mouseStatus = document.getElementById('mouse-status');
+    const _mouseSpeed = document.getElementById('mouse-speed');
+    const _mouseGain = document.getElementById('mouse-gain');
+    _mouseSpeed.value = localStorage.getItem('jarvisMouseSpeed') || '1.6';
+    function _showGain() {
+      _mouseGain.textContent = _mouseSpeed.valueAsNumber.toFixed(1).replace('.', ',') + '×';
+    }
+    _showGain();
+    _mouseSpeed.oninput = () => {
+      _showGain();
+      localStorage.setItem('jarvisMouseSpeed', _mouseSpeed.value);
+    };
 
-    async function _drainPointerMoves() {
-      if (_sendingPointerMove) return;
-      _sendingPointerMove = true;
+    let _mousePointer = null, _mouseFrame = 0, _pointerStream = false, _mousePosting = false;
+    const _mouseQueue = [];
+    function _resetPointer() {
+      cancelAnimationFrame(_mouseFrame);
+      _mouseFrame = 0;
+      _mousePointer = null;
+      _mouseQueue.length = 0;
+    }
+    function _controlStatus(text) {
+      (_activePage==='screen-page'?document.getElementById('screen-input'):_mouseStatus).textContent=text;
+    }
+    function _clickStatus(action) {
+      _controlStatus(action==='key'?'Tasto inviato.':action === 'right' ? 'Clic destro.' : 'Clic sinistro.');
+    }
+    function _scheduleMoves() {
+      if (!_mouseFrame && !_mousePosting) _mouseFrame = requestAnimationFrame(_flushMouse);
+    }
+    async function _flushMouse() {
+      cancelAnimationFrame(_mouseFrame);
+      _mouseFrame = 0;
+      if (_mousePosting) return;
       try {
-        while (_pendingPointerMove) {
-          const delta = _pendingPointerMove;
-          _pendingPointerMove = null;
-          await _remoteJson('/api/remote/mouse', 'POST',
-            { action: 'move_relative', dx: delta.dx, dy: delta.dy });
+        while (_mouseQueue.length) {
+          const ws = _dashboardWs;
+          if (_pointerStream && ws?.readyState === WebSocket.OPEN) {
+            // Coalesce while the network is busy instead of replaying old positions.
+            if (ws.bufferedAmount > 1024) {
+              _scheduleMoves();
+              return;
+            }
+            ws.send(JSON.stringify({type:'pointer', ..._mouseQueue.shift()}));
+          } else {
+            // Older desktops use the same FIFO, so a click never overtakes a move.
+            _mousePosting = true;
+            const entry = _mouseQueue.shift();
+            await _remoteJson('/api/remote/mouse', 'POST', entry);
+            if (entry.action !== 'move_relative') _clickStatus(entry.action);
+            _mousePosting = false;
+          }
         }
       } catch (e) {
-        _pointerMoveError = e;
-        document.getElementById('mouse-status').textContent = e.message;
-      } finally {
-        _sendingPointerMove = false;
-        if (_pendingPointerMove) _drainPointerMoves();
+        _mousePosting = false;
+        _resetPointer();
+        _controlStatus(e.message);
       }
     }
-
-    function _moveRemotePointer(dx, dy) {
-      const rect = _mousePad.getBoundingClientRect();
-      _pointerMoveError = null;
-      const delta = _pendingPointerMove || { dx: 0, dy: 0 };
-      delta.dx = Math.max(-2, Math.min(2, delta.dx + dx / rect.width));
-      delta.dy = Math.max(-2, Math.min(2, delta.dy + dy / rect.height));
-      _pendingPointerMove = delta;
-      _drainPointerMoves();
+    function _queueClick(action, details={}) {
+      if (_mouseQueue.length >= 12) return;
+      _mouseQueue.push({action,...details});
+      _flushMouse();
     }
-
-    _mousePad.addEventListener('pointerdown', event => {
-      event.preventDefault();
-      _mousePad.setPointerCapture(event.pointerId);
+    for (const pad of document.querySelectorAll('.remote-keys')) {
+      for (const [key,label] of Object.entries({esc:'Esc',tab:'Tab',backspace:'Canc ←',enter:'Invio',
+        home:'Inizio',up:'↑',end:'Fine',pageup:'Pag ↑',left:'←',down:'↓',right:'→',pagedown:'Pag ↓',space:'Spazio'})) {
+        const button=document.createElement('button');
+        button.textContent=label;button.className='remote-btn';
+        button.dataset.key=key;
+        if(key==='space')button.style.gridColumn='1/-1';
+        button.onclick=()=>_queueClick('key',{key});
+        pad.append(button);
+      }
+    }
+    document.getElementById('screen-preview').addEventListener('click',event=>{
+      const canvas=event.currentTarget;
+      if(!_screenInfo || !canvas.width || !canvas.height)return;
+      const r=canvas.getBoundingClientRect();
+      const scale=Math.min(r.width/canvas.width,r.height/canvas.height);
+      const x=.5+(event.clientX-r.left-r.width/2)/(canvas.width*scale);
+      const y=.5+(event.clientY-r.top-r.height/2)/(canvas.height*scale);
+      if(x>=0&&x<=1&&y>=0&&y<=1)_queueClick('tap',{x,y});
+    });
+    function _trackPointer(e) {
+      const p = _mousePointer;
+      if (!p || e.pointerId !== p.id) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      const distance = Math.hypot(dx, dy);
+      if (!distance || (!p.moved && distance < p.threshold)) return;
+      // Use physical time, not event count. Slow gestures keep fine control.
+      const speed = distance / Math.max(4, e.timeStamp - p.time);
+      const gain = _mouseSpeed.valueAsNumber * (.55 + .85 * Math.min(1, speed / .85));
+      p.moved = true;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      p.time = e.timeStamp;
+      let move = _mouseQueue[_mouseQueue.length - 1];
+      if (move?.action !== 'move_relative') {
+        move = {action:'move_relative', dx:0, dy:0};
+        _mouseQueue.push(move);
+      }
+      move.dx = Math.max(-2, Math.min(2, move.dx + dx * gain / p.width));
+      move.dy = Math.max(-2, Math.min(2, move.dy + dy * gain / p.height));
+      _scheduleMoves();
+    }
+    _mousePad.addEventListener('pointerdown', e => {
+      if (_mousePointer || !e.isPrimary || e.button !== 0) return;
+      e.preventDefault();
+      _mousePad.setPointerCapture(e.pointerId);
       _mousePointer = {
-        id: event.pointerId,
-        startX: event.clientX, startY: event.clientY,
-        lastX: event.clientX, lastY: event.clientY, moved: false,
+        id:e.pointerId, x:e.clientX, y:e.clientY, time:e.timeStamp, moved:false,
+        threshold:e.pointerType === 'touch' ? 3 : 1,
+        width:_mousePad.clientWidth, height:_mousePad.clientHeight
       };
     });
-    _mousePad.addEventListener('pointermove', event => {
-      if (!_mousePointer || event.pointerId !== _mousePointer.id) return;
-      const point = _mousePointer;
-      if (!point.moved &&
-          Math.hypot(event.clientX - point.startX,
-                     event.clientY - point.startY) <= 8) return;
-      const dx = point.moved ? event.clientX - point.lastX : event.clientX - point.startX;
-      const dy = point.moved ? event.clientY - point.lastY : event.clientY - point.startY;
-      point.moved = true;
-      point.lastX = event.clientX;
-      point.lastY = event.clientY;
-      _moveRemotePointer(dx, dy);
-    });
-    _mousePad.addEventListener('pointerup', async event => {
-      if (!_mousePointer || event.pointerId !== _mousePointer.id) return;
-      const wasTap = !_mousePointer.moved;
+    _mousePad.addEventListener('pointermove', _trackPointer);
+    _mousePad.addEventListener('pointerup', e => {
+      if (_mousePointer?.id !== e.pointerId) return;
+      _trackPointer(e);
+      if (_mousePointer.moved) _flushMouse();
+      else _queueClick('left');
       _mousePointer = null;
-      if (wasTap) await _sendMouseAction('left');
-      try { _mousePad.releasePointerCapture(event.pointerId); } catch {}
     });
-    _mousePad.addEventListener('pointercancel', () => { _mousePointer = null; });
-    _mousePad.addEventListener('contextmenu', event => event.preventDefault());
-
-    async function _sendMouseAction(action) {
-      const status = document.getElementById('mouse-status');
-      try {
-        await _remoteJson('/api/remote/mouse', 'POST', { action });
-        status.textContent = action === 'right' ? 'Clic destro inviato.' : 'Clic sinistro inviato.';
-      } catch (e) { status.textContent = e.message; }
+    for (const name of ['pointercancel','lostpointercapture']) {
+      _mousePad.addEventListener(name, e => {
+        if (_mousePointer?.id === e.pointerId) _mousePointer = null;
+      });
     }
-    document.getElementById('left-click').addEventListener('click',
-      () => _sendMouseAction('left'));
-    document.getElementById('right-click').addEventListener('click',
-      () => _sendMouseAction('right'));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) _resetPointer(); });
+    _mousePad.addEventListener('contextmenu', e => e.preventDefault());
+    document.getElementById('left-click').onclick = () => _queueClick('left');
+    document.getElementById('right-click').onclick = () => _queueClick('right');
 
     async function _loadRemoteInfo() {
       try {
         const info = await _remoteJson('/api/remote/info');
+        _pointerStream = info.pointer_stream === true;
         _mousePad.style.aspectRatio = `${info.width} / ${info.height}`;
         document.getElementById('mouse-status').textContent =
           `Desktop ${info.width} × ${info.height}`;
@@ -898,7 +1316,7 @@
     let _screenFpsSince = 0;
     function _startScreenRefresh() {
       _stopScreenRefresh();
-      if (_activePage !== 'screen-page') return;
+      if (_activePage !== 'screen-page' || document.hidden) return;
       const wait = Math.max(0, _screenRetryAfter - Date.now());
       if (wait) {
         _screenReconnectTimer = setTimeout(_connectRemoteScreen, wait);
@@ -908,12 +1326,10 @@
     }
     function _connectRemoteScreen() {
       _screenReconnectTimer = null;
-      if (_activePage !== 'screen-page') return;
-      const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(
-        `${wsProto}://${location.host}/ws/remote-screen?token=${encodeURIComponent(_authToken)}`
-      );
-      let frameBusy = false;
+      if (_activePage !== 'screen-page' || document.hidden) return;
+
+      const ws = _remoteSocket("/ws/remote-screen");
+      let frameBusy = false,latest=null,received=0;
       ws.binaryType = 'blob';
       _screenWs = ws;
       document.getElementById('screen-status').textContent = 'Connessione live in corso…';
@@ -932,9 +1348,18 @@
           }
           return;
         }
-        if (_activePage !== 'screen-page' || frameBusy) return;
+        if (_activePage !== 'screen-page'||_screenWs!==ws) return;
+        received++;
+        if(_screenInfo?.ack && (received===1||received%3===0) && ws.readyState===1)
+          ws.send(JSON.stringify({received}));
+        latest=event.data;
+        if(!frameBusy)decodeLatest();
+      };
+      function decodeLatest(){
+        const jpeg=latest;
+        latest=null;
         frameBusy = true;
-        createImageBitmap(event.data).then(bitmap => {
+        createImageBitmap(jpeg).then(bitmap => {
           if (_screenWs !== ws || _activePage !== 'screen-page') {
             bitmap.close();
             return;
@@ -960,8 +1385,11 @@
           if (_screenWs === ws)
             document.getElementById('screen-status').textContent =
               `Errore decodifica schermo: ${error.message}`;
-        }).finally(() => { frameBusy = false; });
-      };
+        }).finally(() => {
+          frameBusy=false;
+          if(latest && _screenWs===ws)decodeLatest();
+        });
+      }
       ws.onerror = () => {
         if (_screenWs === ws)
           document.getElementById('screen-status').textContent = 'Errore nello stream dello schermo.';
@@ -1002,6 +1430,9 @@
     }
     document.getElementById('screen-refresh').addEventListener('click',
       _startScreenRefresh);
+    document.addEventListener('visibilitychange',()=>{
+      if(_activePage==='screen-page')_startScreenRefresh();
+    });
     async function _leaveScreenFullscreen() {
       const frame = document.getElementById('screen-frame');
       try {
@@ -1142,6 +1573,7 @@
     let _audioCtx = null;
     let _phonePlayCtx = null;
     let _phonePlayAt = 0;
+    const _phoneJitterBuffer = 0.12;
     const _phonePlaySources = new Set();
     let _phoneOutputRate = 24000;
     let _micStm   = null;
@@ -1167,9 +1599,12 @@
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
-      let startAt = Math.max(_phonePlayAt, ctx.currentTime + 0.02);
+      let startAt = _phonePlayAt > ctx.currentTime
+        ? _phonePlayAt
+        : ctx.currentTime + _phoneJitterBuffer;
       if (startAt > ctx.currentTime + 0.8) _flushPhonePlayback();
-      if (startAt > ctx.currentTime + 0.8) startAt = ctx.currentTime + 0.05;
+      if (startAt > ctx.currentTime + 0.8)
+        startAt = ctx.currentTime + _phoneJitterBuffer;
       _phonePlaySources.add(source);
       source.onended = () => _phonePlaySources.delete(source);
       source.start(startAt);
@@ -1211,8 +1646,8 @@
       const card = document.createElement('div');
       card.id = 'voice-setup';
       card.style.cssText = [
-        'align-self:stretch', 'background:rgba(99,102,241,0.07)',
-        'border:1px solid rgba(99,102,241,0.22)', 'border-radius:14px',
+        'align-self:stretch', 'background:rgba(86,223,255,0.07)',
+        'border:1px solid rgba(86,223,255,0.22)', 'border-radius:14px',
         'padding:16px 18px', 'font-size:13px', 'line-height:1.8',
         'animation:pop 0.18s ease'
       ].join(';');
@@ -1239,12 +1674,10 @@
 
     async function _connectVoice() {
       if (!_voiceWanted || document.hidden || (_voiceWs && _voiceWs.readyState < 2)) return;
-      const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+
       let ws;
       try {
-        ws = new WebSocket(
-          `${wsProto}://${location.host}/ws/phone-audio?token=${encodeURIComponent(_authToken)}`
-        );
+        ws = _remoteSocket("/ws/phone-audio");
       } catch (error) {
         sys(`Connessione voce non riuscita: ${error.message}; riprovo…`);
         _scheduleVoiceReconnect();
@@ -1428,6 +1861,462 @@
       }
       _micIdle();
     }
+  </script>
+  <script id="jarvis-ultimate-js">
+    let _haData = null;
+    let _pluginsData = [];
+    let _appsData = [];
+
+    function juEsc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    async function juApi(path, opts = {}) {
+      const headers = Object.assign({}, _authHeader(), opts.headers || {});
+      if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+      const r = await fetch(_prefix+path, Object.assign({}, opts, { headers }));
+      const data = await r.json().catch(() => ({}));
+      return { ok: r.ok, status: r.status, data };
+    }
+    function juSetAccent(hex) {
+      document.documentElement.style.setProperty('--accent', hex);
+      localStorage.setItem('ju_accent', hex);
+    }
+    (function() {
+      const saved = localStorage.getItem('ju_accent');
+      if (saved) document.documentElement.style.setProperty('--accent', saved);
+    })();
+
+    let _haWsTimer = null;
+    window.juOnHAEvent = () => {
+      if (_haWsTimer) return;
+      _haWsTimer = setTimeout(() => { _haWsTimer = null; juRefreshHA(); }, 300);
+    };
+
+    // Hook tab loads cleanly without breaking existing tab handler
+    document.querySelectorAll('.tab[data-page]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.page;
+        if (p === 'smarthome-page' || p === 'plugs-page' || p === 'automations-page') juRefreshHA();
+        if (p === 'plugins-page') juLoadPlugins();
+        if (p === 'apps-page') juLoadApps();
+        if (p === 'security-page') juLoadSecurity();
+        if (p === 'diag-page') juLoadDiag();
+      });
+    });
+
+    async function juSaveHAConfig() {
+      const url = document.getElementById('ha-url').value.trim();
+      const token = document.getElementById('ha-token').value.trim();
+      const verify_ssl = document.getElementById('ha-ssl').checked;
+      const msg = document.getElementById('ha-setup-msg');
+      msg.textContent = 'Connessione in corso...';
+      const res = await juApi('/api/smarthome/config', {
+        method: 'POST',
+        body: JSON.stringify({ url, token: token || undefined, verify_ssl })
+      });
+      if (res.data.ok) {
+        document.getElementById('ha-token').value = '';
+        msg.textContent = `Connesso a ${res.data.location_name || 'Home Assistant'} v${res.data.version || '?'} (${res.data.entities} entita). Token cifrato.`;
+        juRefreshHA();
+      } else {
+        msg.textContent = `Errore: ${res.data.error || 'impossibile connettersi'}`;
+      }
+    }
+
+    async function juRefreshHA() {
+      const res = await juApi('/api/smarthome/overview');
+      if (!res.ok) return;
+      _haData = res.data;
+      juRenderSmartHome();
+      juRenderPlugs();
+      juRenderAutomations();
+    }
+
+    async function juHaService(domain, service, entity_id, extra = {}) {
+      const res = await juApi('/api/smarthome/service', {
+        method: 'POST',
+        body: JSON.stringify({ domain, service, data: Object.assign({ entity_id }, extra) })
+      });
+      if (res.status === 409 && res.data.confirmation_required) {
+        if (confirm(res.data.error)) {
+          await juApi('/api/smarthome/service', {
+            method: 'POST',
+            body: JSON.stringify({ domain, service, confirmed: true, data: Object.assign({ entity_id }, extra) })
+          });
+        }
+      }
+      setTimeout(juRefreshHA, 250);
+    }
+
+    async function juNonEssentialOff(room = null) {
+      if (!confirm(`Spegnere tutte le prese NON essenziali${room ? ' in ' + room : ''}?`)) return;
+      const res = await juApi('/api/smarthome/plugs/non-essential-off', {
+        method: 'POST',
+        body: JSON.stringify({ room })
+      });
+      alert(`Spente: ${(res.data.turned_off || []).length}. Protette (essenziali): ${(res.data.skipped_essential || []).length}.`);
+      juRefreshHA();
+    }
+
+    function juRenderSmartHome() {
+      if (!_haData) return;
+      const st = _haData.status || {};
+      const s = _haData.stats || {};
+      const urlInput = document.getElementById('ha-url');
+      if (urlInput && !urlInput.value && st.url) urlInput.value = st.url;
+      document.getElementById('ha-conn-summary').textContent = st.connected
+        ? `Connesso • ${st.location_name || 'Casa'} • ${st.entities_count} entita • ${st.ws_connected ? 'WebSocket Live' : 'REST'}`
+        : (st.configured ? `Non raggiungibile: ${st.last_error || 'offline'}` : 'Non configurato — inserisci URL e Token Home Assistant.');
+
+      document.getElementById('ha-stats').innerHTML = [
+        ['Prese ON', `${s.plugs_on ?? 0}/${s.plugs_total ?? 0}`],
+        ['Luci ON', `${s.lights_on ?? 0}/${s.lights_total ?? 0}`],
+        ['Potenza', `${s.total_power_w ?? 0} W`],
+        ['Energia', `${s.total_energy_kwh ?? 0} kWh`],
+        ['Tapparelle', `${s.covers_total ?? 0}`],
+        ['Offline', `${s.offline_count ?? 0}`],
+      ].map(([l,v]) => `<div class="ju-stat"><div class="ju-stat-lbl">${l}</div><div class="ju-stat-val">${v}</div></div>`).join('');
+
+      const plugs = _haData.plugs || [];
+      const lights = _haData.lights || [];
+      const byRoom = {};
+      [...plugs, ...lights].forEach(d => { (byRoom[d.room] = byRoom[d.room] || []).push(d); });
+      const roomKeys = Object.keys(byRoom).sort();
+      document.getElementById('ha-rooms-grid').innerHTML = roomKeys.length
+        ? roomKeys.map(room => {
+            const rows = byRoom[room].map(d => {
+              const isOn = d.state === 'on';
+              const isLight = d.domain === 'light';
+              const tele = (d.power_w != null || d.energy_kwh != null)
+                ? `<div class="ju-telemetry">${d.power_w != null ? `<span>${d.power_w} W</span>` : ''}${d.energy_kwh != null ? `<span class="dim">${d.energy_kwh} kWh</span>` : ''}</div>`
+                : '';
+              return `<div class="ju-pill-row">
+                <button class="ju-pill-icon ${isOn ? (isLight ? 'light-on' : 'on') : ''}" onclick="juHaService('${d.domain}','toggle','${juEsc(d.entity_id)}')" title="Accendi/Spegni">${isLight ? '💡' : '🔌'}</button>
+                <div class="ju-pill-meta">
+                  <div class="ju-pill-name">${juEsc(d.name)} ${d.essential ? '🔒' : ''}</div>
+                  <div class="ju-pill-sub">${juEsc(d.manufacturer || d.category)} • ${juEsc(d.state)}</div>
+                </div>
+                ${tele}
+              </div>`;
+            }).join('');
+            return `<div class="ju-card"><div class="ju-section-title">${juEsc(room)}</div>${rows}</div>`;
+          }).join('')
+        : `<div class="ju-empty">${st.configured ? 'Nessuna presa o luce trovata in Home Assistant.' : 'Nessun dato reale: collega Home Assistant sopra per popolare stanze, prese e luci.'}</div>`;
+
+      const covers = _haData.covers || [];
+      document.getElementById('ha-covers-list').innerHTML = covers.length
+        ? covers.map(c => `<div class="ju-pill-row">
+            <div class="ju-pill-icon">🪟</div>
+            <div class="ju-pill-meta"><div class="ju-pill-name">${juEsc(c.name)}</div><div class="ju-pill-sub">${juEsc(c.room)} • ${juEsc(c.state)}</div></div>
+            <div class="ju-cover-btns">
+              <button class="ju-mini-btn" onclick="juHaService('cover','open_cover','${juEsc(c.entity_id)}')">↑</button>
+              <button class="ju-mini-btn" onclick="juHaService('cover','stop_cover','${juEsc(c.entity_id)}')">■</button>
+              <button class="ju-mini-btn" onclick="juHaService('cover','close_cover','${juEsc(c.entity_id)}')">↓</button>
+            </div>
+          </div>`).join('')
+        : '<div class="ju-empty">Nessuna tapparella rilevata.</div>';
+
+      const bats = _haData.batteries || [];
+      const sens = (_haData.sensors || []).slice(0, 8);
+      document.getElementById('ha-batteries-list').innerHTML =
+        (bats.length ? `<details class="ju-accordion" open><summary><span>🔋 Batterie (${bats.length})</span><span>min ${bats[0].level}%</span></summary>` +
+          bats.slice(0, 12).map(b => `<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:4px 0"><span>${juEsc(b.name)}</span><span>${b.level}%</span></div>`).join('') + '</details>' : '') +
+        (sens.length ? sens.map(x => `<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:4px 0"><span>${juEsc(x.name)} (${juEsc(x.room)})</span><span>${juEsc(x.state)} ${juEsc(x.unit)}</span></div>`).join('') : '') ||
+        '<div class="ju-empty">Nessun sensore disponibile.</div>';
+
+      const scenes = _haData.scenes || [];
+      const autos = _haData.automations || [];
+      document.getElementById('ha-scenes-list').innerHTML =
+        (scenes.map(sc => `<div class="ju-pill-row"><div class="ju-pill-icon">✨</div><div class="ju-pill-meta"><div class="ju-pill-name">${juEsc(sc.name)}</div></div><button class="ju-mini-btn accent" onclick="juHaService('scene','turn_on','${juEsc(sc.entity_id)}')">Attiva</button></div>`).join('')) +
+        (autos.slice(0,6).map(a => `<div class="ju-pill-row"><div class="ju-pill-icon ${a.state==='on'?'on':''}">⚡</div><div class="ju-pill-meta"><div class="ju-pill-name">${juEsc(a.name)}</div><div class="ju-pill-sub">${juEsc(a.state)}</div></div><button class="ju-mini-btn" onclick="juHaService('automation','trigger','${juEsc(a.entity_id)}')">Esegui</button></div>`).join('')) ||
+        '<div class="ju-empty">Nessuno scenario o automazione rilevata.</div>';
+    }
+
+    function juRenderPlugs() {
+      const box = document.getElementById('plugs-container');
+      const sel = document.getElementById('sched-entity');
+      if (!_haData || !(_haData.plugs || []).length) {
+        box.innerHTML = '<div class="ju-empty">Nessuna presa rilevata. Collega Home Assistant nella scheda Smart Home.</div>';
+        return;
+      }
+      const q = (document.getElementById('plug-filter').value || '').toLowerCase();
+      const cats = _haData.categories || ['plug','heater','appliance','light_switch','valve','pc','speaker','other'];
+      const plugs = (_haData.plugs || []).filter(p => !q || `${p.name} ${p.room} ${p.entity_id} ${p.manufacturer}`.toLowerCase().includes(q));
+      sel.innerHTML = (_haData.plugs || []).map(p => `<option value="${juEsc(p.entity_id)}">${juEsc(p.name)} (${juEsc(p.room)})</option>`).join('');
+      box.innerHTML = plugs.map(p => `<div class="ju-pill-row" style="flex-wrap:wrap;border-radius:18px;padding:10px">
+        <button class="ju-pill-icon ${p.state==='on'?'on':''}" onclick="juHaService('switch','toggle','${juEsc(p.entity_id)}')">🔌</button>
+        <div class="ju-pill-meta" style="min-width:160px">
+          <div class="ju-pill-name">${juEsc(p.name)} ${p.essential ? '<span class="ju-badge warn">Essenziale</span>' : ''}</div>
+          <div class="ju-pill-sub">${juEsc(p.room)} • ${juEsc(p.manufacturer || 'HA')} ${juEsc(p.model || '')} • ${juEsc(p.entity_id)}</div>
+        </div>
+        <div class="ju-telemetry">${p.power_w!=null?`<span>${p.power_w} W</span>`:'<span class="dim">— W</span>'}${p.energy_kwh!=null?`<span class="dim">${p.energy_kwh} kWh</span>`:''}</div>
+        <select class="ju-select" onchange="juUpdatePlugMeta('${juEsc(p.entity_id)}',{category:this.value})">
+          ${cats.map(c => `<option value="${c}" ${p.category===c?'selected':''}>${c}</option>`).join('')}
+        </select>
+        <button class="ju-mini-btn" onclick="juEditPlug('${juEsc(p.entity_id)}','${juEsc(p.name)}','${juEsc(p.room)}')" title="Rinomina / stanza">✎</button>
+        <button class="ju-mini-btn ${p.essential?'accent':''}" onclick="juUpdatePlugMeta('${juEsc(p.entity_id)}',{essential:${!p.essential}})">${p.essential?'🔒 Protetta':'Proteggi'}</button>
+      </div>`).join('');
+
+      const groups = _haData.groups || {};
+      const gkeys = Object.keys(groups);
+      document.getElementById('plug-groups-list').innerHTML = gkeys.length
+        ? gkeys.map(gid => {
+            const g = groups[gid];
+            return `<div class="ju-pill-row"><div class="ju-pill-meta"><div class="ju-pill-name">${juEsc(g.name)}</div><div class="ju-pill-sub">${juEsc((g.entities||[]).join(', '))}</div></div>
+              <button class="ju-mini-btn accent" onclick="juGroupAction('${juEsc(gid)}','turn_on')">ON</button>
+              <button class="ju-mini-btn" onclick="juGroupAction('${juEsc(gid)}','turn_off')">OFF</button>
+              <button class="ju-mini-btn danger" onclick="juDelGroup('${juEsc(gid)}')">Elimina</button></div>`;
+          }).join('')
+        : '<div class="ju-empty">Nessun gruppo creato. Raggruppa più prese (es. Zona TV, Scrivania) per controllarle insieme.</div>';
+
+      const scheds = _haData.schedules || [];
+      const timers = _haData.timers || [];
+      document.getElementById('sched-list').innerHTML =
+        scheds.map(s => `<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:4px 0"><span>⏰ ${juEsc(s.time)} • ${juEsc(s.service)} • ${juEsc(s.entity_id)}</span><button class="ju-mini-btn danger" onclick="juDelSched('${juEsc(s.id)}')">Elimina</button></div>`).join('') +
+        timers.map(t => `<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:4px 0"><span>⏳ ${juEsc(t.label)}</span><button class="ju-mini-btn danger" onclick="juDelSched('${juEsc(t.id)}')">Annulla</button></div>`).join('');
+    }
+
+    async function juUpdatePlugMeta(entity_id, patch) {
+      await juApi('/api/smarthome/plug/meta', { method: 'POST', body: JSON.stringify(Object.assign({ entity_id }, patch)) });
+      juRefreshHA();
+    }
+    async function juAddSchedule() {
+      const entity_id = document.getElementById('sched-entity').value;
+      const service = document.getElementById('sched-svc').value;
+      const time = document.getElementById('sched-time').value;
+      if (!entity_id || !time) return;
+      await juApi('/api/smarthome/schedule', { method: 'POST', body: JSON.stringify({ entity_id, service, time }) });
+      juRefreshHA();
+    }
+    async function juAddTimer() {
+      const entity_id = document.getElementById('sched-entity').value;
+      const service = document.getElementById('sched-svc').value;
+      const seconds = parseInt(document.getElementById('timer-sec').value || '60', 10);
+      if (!entity_id) return;
+      await juApi('/api/smarthome/timer', { method: 'POST', body: JSON.stringify({ entity_id, service, seconds }) });
+      juRefreshHA();
+    }
+    async function juDelSched(id) {
+      await juApi(`/api/smarthome/schedule/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      juRefreshHA();
+    }
+    async function juEditPlug(entity_id, curName, curRoom) {
+      const custom_name = prompt('Nome personalizzato:', curName);
+      if (custom_name === null) return;
+      const room = prompt('Stanza / Area:', curRoom);
+      if (room === null) return;
+      await juUpdatePlugMeta(entity_id, { custom_name, room });
+    }
+    async function juSaveGroup() {
+      const name = document.getElementById('grp-name').value.trim();
+      const entities = document.getElementById('grp-entities').value.split(',').map(x => x.trim()).filter(Boolean);
+      if (!name || !entities.length) { alert('Inserisci nome gruppo e almeno un entity_id.'); return; }
+      await juApi('/api/smarthome/group', { method: 'POST', body: JSON.stringify({ name, entities }) });
+      document.getElementById('grp-name').value = '';
+      document.getElementById('grp-entities').value = '';
+      juRefreshHA();
+    }
+    async function juDelGroup(gid) {
+      await juApi(`/api/smarthome/group/${encodeURIComponent(gid)}`, { method: 'DELETE' });
+      juRefreshHA();
+    }
+    async function juGroupAction(gid, service) {
+      const g = (_haData && _haData.groups && _haData.groups[gid]) || null;
+      if (!g) return;
+      for (const eid of (g.entities || [])) {
+        const dom = eid.includes('.') ? eid.split('.')[0] : 'switch';
+        await juHaService(dom, service, eid);
+      }
+    }
+    function juRenderAutomations() {
+      if (!_haData) return;
+      const haBox = document.getElementById('auto-ha-list');
+      const locBox = document.getElementById('auto-local-list');
+      if (!haBox || !locBox) return;
+      const haList = _haData.automations || [];
+      haBox.innerHTML = haList.length
+        ? haList.map(a => `<div class="ju-pill-row"><div class="ju-pill-icon ${a.state==='on'?'on':''}">⚡</div>
+            <div class="ju-pill-meta"><div class="ju-pill-name">${juEsc(a.name)}</div><div class="ju-pill-sub">${juEsc(a.entity_id)} • ${juEsc(a.state)}</div></div>
+            <button class="ju-mini-btn" onclick="juHaService('automation','toggle','${juEsc(a.entity_id)}')">${a.state==='on'?'Disattiva':'Attiva'}</button>
+            <button class="ju-mini-btn accent" onclick="juHaService('automation','trigger','${juEsc(a.entity_id)}')">Esegui</button></div>`).join('')
+        : '<div class="ju-empty">Nessuna automazione Home Assistant rilevata.</div>';
+      const locList = _haData.local_automations || [];
+      locBox.innerHTML = locList.length
+        ? locList.map(a => `<div class="ju-pill-row"><div class="ju-pill-icon ${a.enabled?'light-on':''}">🤖</div>
+            <div class="ju-pill-meta"><div class="ju-pill-name">${juEsc(a.name)}</div>
+              <div class="ju-pill-sub">Trigger: ${juEsc(a.trigger||'—')} • Cond: ${juEsc(a.condition||'—')}${a.exception?` • Ecc: ${juEsc(a.exception)}`:''}</div></div>
+            <button class="ju-mini-btn danger" onclick="juDelAutomation('${juEsc(a.id)}')">Elimina</button></div>`).join('')
+        : '<div class="ju-empty">Nessuna automazione locale creata.</div>';
+    }
+    async function juSaveAutomation() {
+      const name = document.getElementById('auto-name').value.trim();
+      const trigger = document.getElementById('auto-trigger').value.trim();
+      const condition = document.getElementById('auto-condition').value.trim();
+      const exception = document.getElementById('auto-exception').value.trim();
+      if (!name) { alert('Inserisci il nome dell\'automazione.'); return; }
+      await juApi('/api/smarthome/automation', { method: 'POST', body: JSON.stringify({ name, trigger, condition, exception, enabled: true }) });
+      document.getElementById('auto-name').value = '';
+      document.getElementById('auto-trigger').value = '';
+      document.getElementById('auto-condition').value = '';
+      document.getElementById('auto-exception').value = '';
+      juRefreshHA();
+    }
+    async function juDelAutomation(id) {
+      await juApi(`/api/smarthome/automation/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      juRefreshHA();
+    }
+    async function juRevokeDevices() {
+      if (!confirm('Revocare tutte le sessioni remote collegate?')) return;
+      const res = await juApi('/api/revoke-devices', { method: 'POST' });
+      alert(res.ok ? 'Dispositivi remoti revocati.' : `Errore: ${res.data.error || res.status}`);
+    }
+    async function juScanInjection() {
+      const text = document.getElementById('sec-scan-input').value;
+      const box = document.getElementById('sec-scan-result');
+      const res = await juApi('/api/security/screen', { method: 'POST', body: JSON.stringify({ text }) });
+      if (!res.ok) { box.textContent = 'Errore analisi.'; return; }
+      box.innerHTML = res.data.safe
+        ? '<span class="ju-badge ok">SICURO</span> Nessun pattern di prompt-injection rilevato.'
+        : `<span class="ju-badge err">RISCHIO ${juEsc(res.data.risk)}</span> ${juEsc(res.data.reason)} (${res.data.matches} corrispondenze)`;
+    }
+
+    async function juLoadPlugins() {
+      const res = await juApi('/api/plugins');
+      _pluginsData = res.data.plugins || [];
+      document.getElementById('plugins-summary').textContent = res.data.available
+        ? `${_pluginsData.filter(p=>p.enabled).length} attivi su ${_pluginsData.length} totali`
+        : 'Registro plugin collegato solo quando JARVIS desktop e avviato.';
+      juRenderPlugins();
+    }
+    function juRenderPlugins() {
+      const q = (document.getElementById('plugin-search').value || '').toLowerCase();
+      const rows = _pluginsData.filter(p => !q || `${p.name} ${p.category} ${p.file} ${p.description}`.toLowerCase().includes(q));
+      if (!rows.length) { document.getElementById('plugins-list').innerHTML = '<div class="ju-empty">Nessun plugin disponibile.</div>'; return; }
+      document.getElementById('plugins-list').innerHTML = `<table class="ju-table"><thead><tr><th>Plugin</th><th>Categoria</th><th>Stato</th><th>Chiamate</th><th>Azioni</th></tr></thead><tbody>` +
+        rows.map(p => `<tr>
+          <td><b>${juEsc(p.name)}</b><div class="ju-sub">${juEsc(p.file)} v${juEsc(p.version||'1.0.0')} ${p.duplicate_group?`<span class="ju-badge warn">overlap:${juEsc(p.duplicate_group)}</span>`:''}</div></td>
+          <td><span class="ju-badge info">${juEsc(p.category||'general')}</span></td>
+          <td>${p.valid ? (p.enabled ? '<span class="ju-badge ok">Attivo</span>' : '<span class="ju-badge">Disattivo</span>') : `<span class="ju-badge err">${juEsc(p.error||'Errore')}</span>`}</td>
+          <td>${p.call_count||0}${p.error_count?` (<span style="color:#fca5a5">${p.error_count} err</span>)`:''}</td>
+          <td>${p.valid ? `<button class="ju-mini-btn" onclick="juTogglePlugin('${juEsc(p.name)}',${!p.enabled})">${p.enabled?'Disattiva':'Attiva'}</button>` : '—'}</td>
+        </tr>`).join('') + `</tbody></table>`;
+    }
+    async function juTogglePlugin(name, enabled) {
+      await juApi(`/api/plugins/${encodeURIComponent(name)}/toggle`, { method: 'POST', body: JSON.stringify({ enabled }) });
+      juLoadPlugins();
+    }
+
+    async function juLoadApps() {
+      const res = await juApi('/api/apps');
+      _appsData = res.data.apps || [];
+      juRenderApps();
+    }
+    function juRenderApps() {
+      const q = (document.getElementById('app-search').value || '').toLowerCase();
+      const cats = {};
+      _appsData.filter(a => !q || `${a.name} ${a.category} ${a.status}`.toLowerCase().includes(q)).forEach(a => {
+        (cats[a.category] = cats[a.category] || []).push(a);
+      });
+      document.getElementById('apps-container').innerHTML = Object.entries(cats).map(([cat, list]) => {
+        const badge = s => s==='active_plugin'||s==='active_api'||s==='active_local'?'ok':(s==='needs_auth'||s==='needs_install'?'warn':'');
+        return `<div class="ju-card"><div class="ju-section-title">${juEsc(cat)}</div>` +
+          list.map(a => `<div class="ju-pill-row"><div class="ju-pill-meta"><div class="ju-pill-name">${juEsc(a.name)}</div><div class="ju-pill-sub"><span class="ju-badge ${badge(a.status)}">${juEsc(a.status)}</span> ${juEsc(a.auth_hint||'')}</div></div>${a.url?`<button class="ju-mini-btn" onclick="juLaunchApp('${juEsc(a.id)}')">Apri</button>`:''}</div>`).join('') +
+        `</div>`;
+      }).join('');
+    }
+    async function juLaunchApp(id) {
+      await juApi(`/api/apps/${encodeURIComponent(id)}/launch`, { method: 'POST' });
+    }
+
+    async function juLoadSecurity() {
+      const res = await juApi('/api/security/status');
+      const d = res.data || {};
+      const secs = Object.entries(d.secrets || {}).map(([k,v]) =>
+        `<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:4px 0"><span>${juEsc(k)}</span><span>${v.configured ? (v.encrypted?'<span class="ju-badge ok">Cifrato</span>':'<span class="ju-badge warn">Configurato</span>') : '<span class="ju-badge">Assente</span>'}</span></div>`
+      ).join('');
+      const perms = d.plugin_permissions || {};
+      const permRows = Object.entries(perms).map(([pn, caps]) =>
+        `<div class="ju-pill-sub" style="display:flex;justify-content:space-between;align-items:center;padding:4px 0"><span>${juEsc(pn)}</span><button class="ju-mini-btn ${caps.execute===false?'danger':'accent'}" onclick="juTogglePerm('${juEsc(pn)}',${caps.execute===false})">${caps.execute===false?'Bloccato':'Consentito'}</button></div>`
+      ).join('');
+      document.getElementById('security-container').innerHTML =
+        `<div class="ju-card"><div class="ju-section-title">Protezione Segreti (${juEsc(d.secretstore_backend||'')})</div>${secs}</div>` +
+        `<div class="ju-card"><div class="ju-section-title">Azioni protette &amp; Backup</div><div class="ju-pill-sub" style="margin-bottom:8px">Modifica permessi da AI: <span class="ju-badge ok">BLOCCATA</span></div>${(d.backups||[]).slice(0,5).map(b=>`<div class="ju-pill-sub">${juEsc(b.file)} • ${juEsc(b.modified)}</div>`).join('') || '<div class="ju-sub">Nessun backup config locale ancora.</div>'}</div>` +
+        `<div class="ju-card"><div class="ju-section-title">Permessi Plugin (blocco esplicito)</div><div class="ju-form-row" style="margin-bottom:8px"><input id="perm-plugin-name" class="ju-input" style="flex:1" placeholder="nome_plugin (es. home_assistant)"><button class="ju-mini-btn danger" onclick="juBlockPluginByName()">Blocca</button></div>${permRows || '<div class="ju-sub">Nessuna restrizione esplicita impostata.</div>'}</div>`;
+      document.getElementById('security-audit').innerHTML = (d.audit_recent || []).map(a =>
+        `<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.05)"><span>${juEsc(a.ts)} • <b>${juEsc(a.event)}</b> → ${juEsc(a.target)}</span><span class="ju-badge ${a.status==='ok'?'ok':'err'}">${juEsc(a.status)}</span></div>`
+      ).join('') || '<div class="ju-empty">Nessun evento audit registrato.</div>';
+      const envRes = await juApi('/api/integrations/env');
+      if (envRes.ok) {
+        const ed = envRes.data;
+        document.getElementById('env-summary').textContent = `${ed.configured_keys}/${ed.total_keys} chiavi configurate • File: config/jarvis_integrations.env`;
+        document.getElementById('env-keys-list').innerHTML = (ed.keys || []).map(k =>
+          `<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.04)"><span><b>${juEsc(k.env_name)}</b> <small>(${juEsc(k.service)})</small></span><span class="ju-badge ${k.configured?(k.encrypted?'ok':'info'):''}">${k.configured?(k.encrypted?'Cifrata':'Impostata'):'Vuota'}</span></div>`
+        ).join('');
+      }
+    }
+    async function juImportEnv() {
+      const res = await juApi('/api/integrations/import-env', { method: 'POST' });
+      alert(res.ok ? `Importate e cifrate ${res.data.count || 0} chiavi dal file unico.` : `Errore: ${res.data.error || res.status}`);
+      juLoadSecurity();
+    }
+    async function juTogglePerm(plugin, allowed) {
+      await juApi('/api/security/permission', { method: 'POST', body: JSON.stringify({ plugin, capability: 'execute', allowed }) });
+      juLoadSecurity();
+    }
+    async function juBlockPluginByName() {
+      const pn = document.getElementById('perm-plugin-name').value.trim();
+      if (!pn) return;
+      await juTogglePerm(pn, false);
+    }
+    async function juBackupConfig() {
+      const res = await juApi('/api/security/backup', { method: 'POST' });
+      alert(res.data.ok ? `Backup creato: ${res.data.file}` : `Errore: ${res.data.error}`);
+      juLoadSecurity();
+    }
+
+    document.addEventListener('click',event=>{
+      const btn=event.target.closest('button,summary');
+      if(btn && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        btn.animate([{scale:'.93',filter:'brightness(1.7)'},{scale:'1',filter:'brightness(1)'}],{duration:280,easing:'ease-out'});
+    });
+    async function juLoadDiag() {
+      const res = await juApi('/api/diagnostics');
+      const d = res.data || {}, sys = d.system || {};
+      const meta = document.getElementById('diag-summary');
+      if(!res.ok || !d.system){
+        meta.textContent='Dati non disponibili. Verifica la connessione al PC.';
+        return;
+      }
+      const minutes=Math.floor((sys.uptime_seconds||0)/60);
+      meta.textContent=[sys.os, sys.uptime_seconds!=null && `Acceso da ${Math.floor(minutes/60)} h ${minutes%60} min`,
+        sys.battery_percent!=null && `Batteria ${sys.battery_percent}%`,sys.python && 'Python '+sys.python].filter(Boolean).join(' · ');
+      document.getElementById('diag-stats').innerHTML = [
+        ['Processore',sys.cpu_percent,sys.cpu_cores ? sys.cpu_cores+' core' : 'CPU','var(--accent)'],
+        ['Memoria',sys.ram_percent,sys.ram_used_gb!=null ? sys.ram_used_gb+' di '+sys.ram_total_gb+' GB' : 'RAM','#54e7c2'],
+        ['Disco',sys.disk_percent,sys.disk_free_gb!=null ? sys.disk_free_gb+' GB liberi' : 'Archiviazione','#ffcf7e']
+      ].map(([label,raw,hint,tone])=>{
+        const pct=Number.isFinite(raw)?Math.max(0,Math.min(100,Math.round(raw))):null;
+        return `<div class="ju-card" style="--tone:${tone}"><div class="metric">${label}<strong>${pct==null?'—':pct+'%'}</strong></div>
+          <div class="usage"><div style="width:${pct||0}%"></div></div><div class="ju-sub">${juEsc(hint)}</div></div>`;
+      }).join('');
+      document.getElementById('diag-grid').innerHTML =
+        `<details class="ju-card"><summary class="ju-section-title">Servizi collegati</summary>${(d.apis||[]).map(a=>`<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:4px 0"><span>${juEsc(a.service)}</span><span class="ju-badge ${a.configured?'ok':'warn'}">${a.configured?'OK':'Manca'}</span></div>`).join('')}</details>` +
+        `<details class="ju-card"><summary class="ju-section-title">Componenti Python · ${d.core_deps_ok?"OK":"Verifica"}</summary>${(d.dependencies||[]).map(x=>`<div class="ju-pill-sub" style="display:flex;justify-content:space-between;padding:4px 0"><span>${juEsc(x.module)} <small>(${juEsc(x.kind)})</small></span><span class="ju-badge ${x.installed?'ok':(x.kind==='core'?'err':'')}">${x.installed?'OK':'Assente'}</span></div>`).join('')}</details>` +
+        `<details class="ju-card"><summary class="ju-section-title">Raccomandazioni</summary>${(d.recommendations||[]).map(r=>`<div class="ju-pill-sub" style="padding:4px 0">• ${juEsc(r)}</div>`).join('') || '<div class="ju-sub">Nessun avviso critico.</div>'}</details>`;
+    }
+  </script>
+  <script src="/development.js"></script>
+  <script>
+    function selectRemoteTool(){
+      const target = location.hash.slice(1) + "-page";
+      const button = Array.from(document.querySelectorAll(".tab")).find(b=>b.dataset.page===target);
+      if(button)button.click();
+    }
+    const development = mountDevelopment(document.getElementById("development"),
+      async body => (await juApi("/api/development", {method:"POST",body:JSON.stringify(body)})).data);
+    document.querySelector('[data-page="development-page"]').addEventListener("click", development.refresh);
+    addEventListener("hashchange",selectRemoteTool);
+    selectRemoteTool();
   </script>
 </body>
 </html>

@@ -749,6 +749,14 @@ def _log(player, msg: str) -> None:
 def _status_report() -> str:
     """What the coding agent is doing, or did — for the assistant to say."""
     j = _job_snapshot()
+    from core.tasks import desktop
+    engine = desktop.engine()
+    if engine:
+        recent = next((t for t in engine.list(50) if t.get("connector") in ("development", "codex", "audit")), None)
+        if recent and (not j or recent["created"] >= j["started"]):
+            from actions.background_tasks import background_tasks
+            action = "result" if recent["status"] in ("review", "done") else "status"
+            return background_tasks(dict(action=action, task_id=recent["id"]))
     if not j:
         return ("The coding agent has not worked on a folder in this session. "
                 "Tell the user that, in one sentence.")
@@ -784,6 +792,9 @@ def _resolve_folder(raw: str) -> Path | None:
 
 def _refusal(folder: Path) -> str:
     """Why this folder must not be handed to a model to rewrite, or ''."""
+    project = BASE_DIR.resolve()
+    if folder.is_relative_to(project) or project.is_relative_to(folder):
+        return "Per modificare JARVIS usa background_tasks con agent='development'. Approva il confronto in Attività."
     home = Path.home().resolve()
     if folder == home or folder.parent == folder:
         return "That is your whole home folder or a drive — pick a project folder inside it, sir."
@@ -1600,6 +1611,12 @@ def dev_agent(
     folder       = str(p.get("folder") or "").strip()
     if mode == "status":
         return _status_report()
+    from core.tasks.connectors import development_intent
+    intent = development_intent(description)
+    if description and (mode == "self" or (intent and not folder) or
+                        (folder and _resolve_folder(folder) == BASE_DIR.resolve())):
+        from actions.background_tasks import background_tasks
+        return background_tasks(dict(action="start", agent=intent or "development", task=description), player)
     if mode == "improve" or (folder and mode != "build"):
         if not description:
             return "Tell me what to change in the folder, sir."
@@ -1619,7 +1636,7 @@ def dev_agent(
 TOOL = {
     "name": "dev_agent",
     "description": (
-        "The coding agent, running on the user's chosen coding model. "
+        "The coding agent. mode='self' for JARVIS improvements and plugins. "
         "mode='improve' changes an EXISTING project folder — the uploaded one or "
         "a path they name: fixes bugs, adds features, refactors. When a folder is "
         "uploaded, ANY request to add, create or change something is improve. "
@@ -1638,7 +1655,7 @@ TOOL = {
             },
             "mode": {
                 "type": "STRING",
-                "description": "'improve' to change an existing folder, 'build' for a new project, 'status' to ask what the coding agent is doing or did"
+                "description": "'self' for JARVIS, 'improve' for an existing folder, 'build' for a new project, 'status' for progress"
             },
             "folder": {
                 "type": "STRING",
@@ -1657,9 +1674,7 @@ TOOL = {
                 "description": "Run timeout in seconds (default: 30)"
             }
         },
-        "required": [
-            "description"
-        ]
+        "required": []
     },
     "handler": dev_agent,
 }

@@ -6,7 +6,7 @@ from urllib.request import urlopen
 from unittest.mock import Mock, patch
 
 from core import gemini
-from plugins import body_lab, discord_messenger, earth_globe, holo_desk, magi_system
+from plugins import _discord_core, body_lab, discord_messenger, earth_globe, holo_desk, magi_system
 from plugins import planet_watch, planet_watch_2
 from plugins import god_eye, gods_eye_view, gods_eye_view_2
 from plugins._holo import server
@@ -103,10 +103,10 @@ class DiscordMessengerTests(unittest.TestCase):
         pygetwindow.getActiveWindow.return_value = Mock(
             title="Discord"
         )
-        with patch.object(discord_messenger, "_paste_text"), \
-             patch.object(discord_messenger, "_active_discord_window",
+        with patch.object(_discord_core, "paste_text"), \
+             patch.object(_discord_core, "active_window",
                           return_value=pygetwindow.getActiveWindow()):
-            opened = discord_messenger._open_conversation(
+            opened = _discord_core.open_conversation(
                 pyautogui, pyperclip, pygetwindow, "general"
             )
         self.assertTrue(opened)

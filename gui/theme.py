@@ -97,31 +97,31 @@ _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
 
 class C:
-    BG        = "#00060a"
-    PANEL     = "#010d14"
-    PANEL2    = "#010f18"
-    BORDER    = "#0d3347"
-    BORDER_B  = "#1a5c7a"
-    BORDER_A  = "#0f4060"
-    PRI       = "#00d4ff"
-    PRI_DIM   = "#007a99"
-    PRI_GHO   = "#001f2e"
-    ACC       = "#ff6b00"
-    ACC2      = "#ffcc00"
+    BG        = "#080a0f"
+    PANEL     = "#101319"
+    PANEL2    = "#1a1e26"
+    BORDER    = "#262b34"
+    BORDER_B  = "#424b5d"
+    BORDER_A  = "#343a46"
+    PRI       = "#56dfff"
+    PRI_DIM   = "#66add8"
+    PRI_GHO   = "#103556"
+    ACC       = "#82bcff"
+    ACC2      = "#fde29a"
     # Mark 58 Deck: what needs attention (a value running high, the voice while
     # it speaks). Not linked to the accent the user picks, on purpose: amber
     # has to stay amber against any cyan, green or violet.
     AMB       = "#ffb547"
-    GREEN     = "#00ff88"
+    GREEN     = "#49ebc3"
     GREEN_D   = "#00aa55"
-    RED       = "#ff3355"
+    RED       = "#ff7483"
     MUTED_C   = "#ff3366"
-    TEXT      = "#8ffcff"
-    TEXT_DIM  = "#3a8a9a"
-    TEXT_MED  = "#5ab8cc"
-    WHITE     = "#d8f8ff"
-    DARK      = "#000d14"
-    BAR_BG    = "#011520"
+    TEXT      = "#e7eaf1"
+    TEXT_DIM  = "#969fad"
+    TEXT_MED  = "#bec6d2"
+    WHITE     = "#f7f9fc"
+    DARK      = "#07090e"
+    BAR_BG    = "#0d1016"
 
 
 # Keys tied to the accent colour — status colours (ACC, GREEN, RED…) stay fixed
@@ -136,12 +136,7 @@ DEFAULT_UI_COLOR = _PALETTE_DEFAULTS["PRI"]
 
 
 def apply_ui_accent(accent_hex: str) -> bool:
-    """
-    Re-derives the whole teal-family palette from the chosen accent colour
-    (hue shift — brightness/saturation ratios are preserved, design stays intact).
-    Painted elements (HUD, waveform, metrics) pick up the new colour on the next
-    frame; stylesheet-based panels pick it up when they are rebuilt.
-    """
+    """Only highlights inherit the accent. Keep text and surfaces neutral."""
     import colorsys
 
     accent_hex = (accent_hex or "").strip().lower()
@@ -158,18 +153,15 @@ def apply_ui_accent(accent_hex: str) -> bool:
         b = int(h[5:7], 16) / 255
         return colorsys.rgb_to_hsv(r, g, b)
 
-    base_h            = _hsv(_PALETTE_DEFAULTS["PRI"])[0]
-    acc_h, acc_s, _av = _hsv(accent_hex)
-    dh   = acc_h - base_h
-    grey = acc_s < 0.08   # near-grey accent → the whole theme is desaturated
-
-    for key, hex0 in _PALETTE_DEFAULTS.items():
-        h, s, v = _hsv(hex0)
-        if grey:
-            s *= 0.15
-        r, g, b = colorsys.hsv_to_rgb((h + dh) % 1.0, s, v)
-        setattr(C, key, "#{:02x}{:02x}{:02x}".format(
-            int(r * 255 + 0.5), int(g * 255 + 0.5), int(b * 255 + 0.5)))
+    if accent_hex == DEFAULT_UI_COLOR.lower():
+        for key, value in _PALETTE_DEFAULTS.items():
+            setattr(C, key, value)
+        return True
+    h, s, _ = _hsv(accent_hex)
+    C.PRI = accent_hex
+    for key, saturation, brightness in (("PRI_DIM", .46, .92), ("PRI_GHO", .42, .22)):
+        rgb = colorsys.hsv_to_rgb(h, min(s, saturation), brightness)
+        setattr(C, key, "#{:02x}{:02x}{:02x}".format(*(round(x*255) for x in rgb)))
     return True
 
 

@@ -92,6 +92,11 @@ export default async (request) => {
         },
         signal: controller.signal,
         body: JSON.stringify({
+          systemInstruction: {
+            parts: [{
+              text: "You are JARVIS, a helpful assistant in a private hosted chat. Replies are text only. You have no access to the user's computer, files, microphone audio, or local JARVIS session, and you cannot execute actions. Never claim that you have controlled the PC. If asked to control it, explain that the hosted chat is separate and the owner must use the local QR remote control.",
+            }],
+          },
           contents: [...history].reverse().map((entry) => ({
             role: entry.role === "assistant" ? "model" : "user",
             parts: [{ text: entry.content }],

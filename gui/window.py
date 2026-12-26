@@ -12,14 +12,34 @@ import subprocess
 import sys
 import threading
 import time
+import datetime
 from pathlib import Path
 
 import psutil
 
+
+ITALIAN_WEEKDAYS = ("lun", "mar", "mer", "gio", "ven", "sab", "dom")
+ITALIAN_MONTHS = ("gen", "feb", "mar", "apr", "mag", "giu",
+                  "lug", "ago", "set", "ott", "nov", "dic")
+
+
+def _format_clock(now=None) -> tuple[str, str]:
+    now = now or datetime.datetime.now()
+    clock = f"{now.hour:02d}:{now.minute:02d}:{now.second:02d}"
+    date = f"{ITALIAN_WEEKDAYS[now.weekday()]} {now.day:02d} {ITALIAN_MONTHS[now.month - 1]} {now.year}"
+    return clock, date
+
+
+def _format_qt_clock() -> tuple[str, str]:
+    now = QDateTime.currentDateTime()
+    clock = now.toString("HH:mm:ss")
+    date = f"{ITALIAN_WEEKDAYS[now.date().dayOfWeek() - 1]} {now.date().day():02d} {ITALIAN_MONTHS[now.date().month() - 1]} {now.date().year()}"
+    return clock, date
+
 from PyQt6.QtCore import (
     QEasingCurve, QLineF, QMimeData, QObject, QParallelAnimationGroup, QPointF,
     QPoint, QPropertyAnimation, QRect, QRectF, QSize, QSizeF, Qt, QTimer,
-    QUrl, pyqtSignal,
+    QUrl, QDateTime, pyqtSignal,
 )
 from PyQt6.QtGui import (
     QBrush, QColor, QConicalGradient, QDragEnterEvent, QDropEvent, QFont,
@@ -90,14 +110,29 @@ from PyQt6.QtWidgets import QGridLayout
 
 from gui.style import DISPLAY_CSS, btn_css, hud_font, px_font, scroll_css
 from gui.look import LOOK, AppearanceOverlay, Dock, DockButton, HudRoot, connector
-from gui.overlays import _framed as _hud_framed
-_hud_framed(AppearanceOverlay)
 from gui.widgets import (AppTiles, ArcLogo, CommandFrame, DataRow, HeaderBar,
                          HoloPanel, IconButton, PanelText, RingGauge, RoutineRow, Sparkline,
                          StateChip, StatusStrip, TaskRow)
 
 
+def _hud_with_trays(canvas, system, journal):
+    """Keep both floating trays inside the upper pane of the splitter."""
+    pane = QWidget()
+    layers = QGridLayout(pane)
+    layers.setContentsMargins(0, 0, 0, 0)
+    layers.addWidget(canvas, 0, 0)
+    # A layout, not a full-size overlay widget, leaves the canvas interactive.
+    trays = QHBoxLayout()
+    trays.setContentsMargins(24, 60, 24, 12)
+    trays.addWidget(system)
+    trays.addStretch(1)
+    trays.addWidget(journal)
+    layers.addLayout(trays, 0, 0)
+    return pane
+
+
 class MainWindow(QMainWindow):
+    _caption_sig    = pyqtSignal(str)
     _log_sig        = pyqtSignal(str)
     _state_sig      = pyqtSignal(str)
     _content_sig    = pyqtSignal(str, str)   # (title, text) — thread-safe content display
@@ -110,6 +145,13 @@ class MainWindow(QMainWindow):
     _video_open_sig  = pyqtSignal(str, str, bool, str)  # video, title, muted, audio
     _image_open_sig  = pyqtSignal(str, str)   # still picture on the HUD: path, title
     _wake_btns_sig   = pyqtSignal()          # wake state resolved off-thread
+    _remote_connected_sig = pyqtSignal()
+    _open_home_sig = pyqtSignal(str)
+    _pairing_sig = pyqtSignal(object)
+    _remote_setup_sig = pyqtSignal()
+    _speaker_sig = pyqtSignal(str)
+    _speaker_setup_sig = pyqtSignal()
+    _cloud_look_sig = pyqtSignal(object)
     _video_close_sig = pyqtSignal()
     _video_mute_sig  = pyqtSignal(bool)
     _video_seek_sig  = pyqtSignal(float, bool)          # seconds, relative
@@ -133,28 +175,34 @@ class MainWindow(QMainWindow):
 
         # Apply the saved UI colour BEFORE panels/stylesheets are built
         _ui_color = (_cfg.get("ui_color") or "").strip()
-        if _ui_color and _ui_color.lower() != DEFAULT_UI_COLOR:
+        if _ui_color and LOOK.get("tv_accent"):
             apply_ui_accent(_ui_color)
 
         self.setWindowTitle(f"{_display} — {APP_VERSION}")
         self.setMinimumSize(_MIN_W, _MIN_H)
         self.resize(_DEFAULT_W, _DEFAULT_H)
 
-        screen = QApplication.primaryScreen().availableGeometry()
-        self.move(
-            (screen.width()  - _DEFAULT_W) // 2,
-            (screen.height() - _DEFAULT_H) // 2,
-        )
+        from gui.displays import tv_screen
+        screen = tv_screen()
+        frame = self.frameGeometry()
+        frame.moveCenter(screen.availableGeometry().center())
+        self.move(frame.topLeft())
 
         self.on_text_command   = None
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
+        self.on_remote_disconnect = None
+        self.on_remote_sleep = None
+        self.on_remote_wake = None
+        self._remote_server = None
         self.on_file_selected  = None   # callable: (path: str) -> None
         self.on_interrupt      = None   # callable: () -> None — stop JARVIS mid-speech
+        self.on_voice_reset = None
         self.on_voice_change   = None   # callable: () -> None — rebuild session with new voice
         self.on_audio_device_change = None  # callable: () -> None — reopen audio streams
         self._confirm_overlay  = None   # live ConfirmBanner, if one is on screen
         self.get_plugins       = None   # callable: () -> list[dict], set by JarvisLive
         self.get_plugin_settings = None # callable: () -> list[dict] settings schemas, set by JarvisLive
+        self.run_plugin        = None   # callable: (name, params) -> str
         self.on_wake_toggle    = None   # callable: (enable: bool) -> str, set by JarvisLive
         self.on_wake_manual    = None   # callable: () -> None — manual sleep/wake
         self.on_push_to_talk   = None   # callable: (enable: bool) -> str scope
@@ -175,12 +223,15 @@ class MainWindow(QMainWindow):
         root.setSpacing(0)
         root.addWidget(self._build_header())
 
-        body = QHBoxLayout()
-        body.setContentsMargins(10, 10, 10, 10)
-        body.setSpacing(10)
-
         self._left_panel = self._build_left_panel()
-        body.addWidget(self._left_panel, stretch=0)
+        self._system_tray = QScrollArea()
+        self._system_tray.setFrameShape(QFrame.Shape.NoFrame)
+        self._system_tray.setWidgetResizable(True)
+        self._system_tray.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._system_tray.setStyleSheet("QScrollArea { background: transparent }" + scroll_css())
+        self._system_tray.viewport().setStyleSheet("background: transparent")
+        self._system_tray.setWidget(self._left_panel)
+        self._system_tray.hide()
 
         # Center column: HUD + resizable content panel via QSplitter
         self.hud = HudCanvas(face_path, _display)
@@ -364,7 +415,13 @@ class MainWindow(QMainWindow):
             QSplitter::handle {{ background: transparent; }}
             QSplitter::handle:hover {{ background: {C.PRI_GHO}; }}
         """)
-        self._center_split.addWidget(self._hud_cam_stack)
+        self._right_panel = self._build_right_panel()
+        self._right_panel.hide()
+        from gui.dashboard import Dashboard
+        self.board = Dashboard(self)
+        self.board.install(self._hud_cam_stack)
+        self._center_split.addWidget(_hud_with_trays(
+            self._hud_cam_stack, self._system_tray, self._right_panel))
         self._center_split.addWidget(self._content_panel)
         self._center_split.addWidget(self._quiz_panel)
         self._center_split.setStretchFactor(0, 3)
@@ -372,13 +429,16 @@ class MainWindow(QMainWindow):
         self._center_split.setCollapsible(0, False)
         self._center_split.splitterMoved.connect(lambda *_a: self._update_connectors())
         self._hud_cam_stack.currentChanged.connect(lambda *_a: self._update_connectors())
-        body.addWidget(self._center_split, stretch=5)
-
-        self._right_panel = self._build_right_panel()
-        body.addWidget(self._right_panel, stretch=0)
-
-        root.addLayout(body, stretch=1)
+        root.addWidget(self._center_split, 1)
+        self._center_split.lower()
+        from gui.transcript import Transcript
+        self._caption = Transcript()
+        self._caption_sig.connect(self._caption.stream)
+        self._log._sig.connect(self._show_caption)
+        root.addWidget(self._caption)
+        root.addWidget(self._cmd_panel, alignment=Qt.AlignmentFlag.AlignHCenter)
         root.addWidget(self._build_footer())
+        self._sync_scene()
 
         # Quick-access drawer (floating overlay, built after central widget layout is done)
         self._quick_drawer = self._build_quick_drawer()
@@ -392,6 +452,7 @@ class MainWindow(QMainWindow):
 
         self._clock_tmr = QTimer(self)
         self._clock_tmr.timeout.connect(self._tick_clock)
+        self._clock_tmr.setTimerType(Qt.TimerType.PreciseTimer)
         self._clock_tmr.start(1000)
         self._tick_clock()
 
@@ -422,6 +483,14 @@ class MainWindow(QMainWindow):
         self._cam_stream_sig.connect(self._on_cam_stream)
         self._cam_frame_sig.connect(self._on_cam_frame)
         self._wake_btns_sig.connect(self._refresh_wake_btns)
+        self._remote_connected_sig.connect(self._show_remote_connected)
+        self._open_home_sig.connect(self._open_home_browser)
+        self._pairing_sig.connect(self._show_pairing)
+        self._remote_setup_sig.connect(self._install_remote_control)
+        self._speaker_sig.connect(self._show_speaker)
+        self._speaker_setup_sig.connect(self._open_speakers)
+        self._speaker_timeout = QTimer(self, singleShot=True)
+        self._speaker_timeout.timeout.connect(lambda:self._show_speaker(""))
         self._video_open_sig.connect(self._on_video_open)
         self._image_open_sig.connect(self._on_image_open)
         self._video_close_sig.connect(self._on_video_close)
@@ -463,8 +532,17 @@ class MainWindow(QMainWindow):
         # Mark 58: the start-up build, and the lines from the panels to the core.
         self._appearance_overlay = None
         LOOK.on_change(lambda _k: self._on_look_changed(_k))
+        from core import phone_agenda
+        self._cloud_look_sig.connect(self._receive_cloud_look)
+        phone_agenda.on_appearance=self._cloud_look_sig.emit
         QTimer.singleShot(0, self._update_connectors)
-        QTimer.singleShot(250, self._start_boot)
+        from gui import boot, fx
+        fx.install_glass()
+        QTimer.singleShot(3000, fx.start_lens)
+        if LOOK.get("boot", True) and LOOK.motion:
+            QTimer.singleShot(0, lambda: boot.Splash(self, self._start_boot))
+        else:
+            QTimer.singleShot(0, self._start_boot)
 
     def _show_camera_frame(self, img_bytes: bytes):
         """Slot — display camera preview overlay (main thread)."""
@@ -1160,6 +1238,16 @@ class MainWindow(QMainWindow):
         else:
             self.showFullScreen()
 
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if hasattr(self, "board"):
+            self._tick_clock()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if hasattr(self, "board"):
+            self._tick_clock()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._fit_side_columns()
@@ -1189,28 +1277,10 @@ class MainWindow(QMainWindow):
     def _update_metrics(self):
         snap = _metrics.snapshot()
 
-        cpu, mem = snap["cpu"], snap["mem"]
-        self._g_cpu.set_value(cpu, f"{cpu:.0f}%")
-        self._g_mem.set_value(mem, f"{mem:.0f}%")
-
-        gpu = snap["gpu"]
-        if gpu >= 0:
-            self._g_gpu.set_value(gpu, f"{gpu:.0f}%")
-        else:
-            self._g_gpu.set_value(0, "N/A")
-
+        self.board.sample(snap)
+        self._resources.sample(snap)
         tmp = snap["tmp"]
-        self._row_temp.set_value(f"{tmp:.0f} °C" if tmp >= 0 else "N/A")
-
-        # Disk usage is sampled in the telemetry thread, never here on the Qt
-        # thread. A slow drive can otherwise turn this two-second timer into a
-        # visible UI freeze.
-        if hasattr(self, "_g_disk"):
-            disk = snap["disk"]
-            if disk >= 0:
-                self._g_disk.set_value(disk, f"{disk:.0f}%")
-            else:
-                self._g_disk.set_value(0, "N/A")
+        self._row_temp.set_value(f"{tmp:.0f} °C" if tmp >= 0 else "—")
 
         # NET in MB/s: the graph scales itself, the panel header carries the figure
         net = snap["net"]
@@ -1218,63 +1288,83 @@ class MainWindow(QMainWindow):
         rate = f"{net * 1024:.0f} KB/s" if net < 1.0 else f"{net:.1f} MB/s"
         self._net_panel.set_code(rate)
         self._row_net.set_value(rate)
-        # The centre core carries the same readings on its own arcs.
-        try:
-            self.hud.set_readouts(cpu, mem, rate)
-        except Exception:
-            pass
-
         self._row_uptime.set_value(snap["uptime"], "GREEN")
         self._row_proc.set_value(str(snap["pids"]) if snap["pids"] > 0 else "--")
         self._update_connectors()
 
     def _build_header(self) -> QWidget:
-        w = HeaderBar()
-        w.setFixedHeight(58)
-        self._header = w
-        lay = QHBoxLayout(w)
-        lay.setContentsMargins(14, 6, 14, 8)
-        lay.setSpacing(10)
-        lay.addWidget(ArcLogo())
+        from gui.glass import Button, Emblem, Selector
+        self._header = QWidget()
+        self._header.setFixedHeight(82)
+        row = QGridLayout(self._header)
+        row.setContentsMargins(24, 14, 24, 10)
+        row.setColumnStretch(0, 1)
+        row.setColumnStretch(2, 1)
+        brand = QHBoxLayout()
+        brand.addWidget(Emblem())
+        self._title_lbl = QLabel(self._assistant_name.upper())
+        self._title_lbl.setFont(px_font(18, QFont.Weight.DemiBold, spacing=2.6))
+        self._title_lbl.setStyleSheet(f"color: {C.WHITE}")
+        self._title_lbl.setToolTip(self._subtitle(self._assistant_name))
+        brand.addWidget(self._title_lbl)
+        brand.addStretch()
+        row.addLayout(brand, 0, 0)
+        self._selector = Selector()
+        self._selector.picked.connect(self._choose_scene)
+        row.addWidget(self._selector, 0, 1, Qt.AlignmentFlag.AlignCenter)
+        remote = Button("plug", "Remote", 112)
+        remote.clicked.connect(self._open_remote)
+        remote.setToolTip("Jarvis Home · Cloud e PC")
+        row.addWidget(remote, 0, 2, Qt.AlignmentFlag.AlignRight)
 
-        name_col = QVBoxLayout()
-        name_col.setSpacing(0)
-        display = self._assistant_name.upper()
-        self._title_lbl = QLabel(display)
-        self._title_lbl.setFont(px_font(19, QFont.Weight.Light, spacing=3.5))
-        self._title_lbl.setStyleSheet(f"color: {C.WHITE}; background: transparent;")
-        self._title_lbl.setToolTip(self._subtitle(display))
-        name_col.addWidget(self._title_lbl)
-        self._sub_lbl = QLabel(f"{APP_VERSION}  ·  PERSONAL AI SYSTEM")
-        self._sub_lbl.setFont(px_font(9, QFont.Weight.DemiBold, spacing=2.2))
-        self._sub_lbl.setStyleSheet(f"color: {C.PRI_DIM}; background: transparent;")
-        name_col.addWidget(self._sub_lbl)
-        lay.addLayout(name_col)
-        lay.addStretch()
+        # These controls float over the canvas; opening a tray never moves the orb.
+        host = self.centralWidget()
+        self._system_btn = Button("chip", "Sistema", 108)
+        self._home_sleep = Button("sleep", "Sleep", 100)
+        self._home_sleep.clicked.connect(self._tap_wake_manual)
+        self._home_sleep.setToolTip("Metti Jarvis a riposo")
+        self._journal_btn = Button("chat", "Registro", 108)
+        self._activity_btn = Button("history", "Attività", 114)
+        for button in (self._system_btn, self._home_sleep, self._journal_btn, self._activity_btn):
+            button.setParent(host)
+        for button in (self._system_btn, self._journal_btn):
+            button.setCheckable(True)
+            button.toggled.connect(self._fit_side_columns)
+        self._activity_btn.clicked.connect(lambda: self._open_activity())
+        QShortcut(QKeySequence("Ctrl+Shift+A"), self).activated.connect(self._open_activity)
+        return self._header
 
-        self._state_chip = StateChip()
-        self._state_chip.setFixedSize(220, 34)
-        lay.addWidget(self._state_chip)
-        lay.addStretch()
+    def _sync_scene(self):
+        self._selector.select(self.hud.active_style)
+        self.hud.update()
 
-        clock_col = QVBoxLayout()
-        clock_col.setSpacing(0)
-        self._clock_lbl = QLabel("00:00:00")
-        self._clock_lbl.setFont(px_font(22, QFont.Weight.Light, mono=True, spacing=1))
-        self._clock_lbl.setStyleSheet(f"color: {C.WHITE}; background: transparent;")
-        self._clock_lbl.setAlignment(Qt.AlignmentFlag.AlignRight)
-        clock_col.addWidget(self._clock_lbl)
-        self._date_lbl = QLabel("")
-        self._date_lbl.setFont(px_font(9, QFont.Weight.DemiBold, spacing=1.6))
-        self._date_lbl.setStyleSheet(f"color: {C.PRI_DIM}; background: transparent;")
-        self._date_lbl.setAlignment(Qt.AlignmentFlag.AlignRight)
-        clock_col.addWidget(self._date_lbl)
-        lay.addLayout(clock_col)
-        return w
+    def _choose_scene(self, name):
+        if LOOK.get("orb") == name:
+            self._sync_scene()
+        else:
+            LOOK.set("orb", name)
+
+    def _show_caption(self, text):
+        speaker, _, content = text.partition(":")
+        if speaker.strip().lower() not in ("you", "jarvis", self._assistant_name.lower(), "err"):
+            return
+        self._caption.display(content, speaker.strip().lower() not in ("you", "err"))
 
     def _tick_clock(self):
-        self._clock_lbl.setText(time.strftime("%H:%M:%S"))
-        self._date_lbl.setText(time.strftime("%a %d %b %Y"))
+        if getattr(self,"_speaker_name",""):
+            from core import inputlock
+            if self._muted or inputlock.held():
+                self._show_speaker("")
+        self.board.left.update()
+        if self.wake_get_state:
+            self._sync_home_sleep(self._wake_state()["awake"])
+
+    def _sync_home_sleep(self, awake):
+        label = "Sleep" if awake else "Wake"
+        if self._home_sleep.text() != label:
+            self._home_sleep.setText(label)
+            self._home_sleep.set_look(label.lower(), label, None)
+            self._home_sleep.setToolTip("Metti Jarvis a riposo" if awake else "Risveglia Jarvis")
 
     @staticmethod
     def _subtitle(display: str) -> str:
@@ -1286,25 +1376,46 @@ class MainWindow(QMainWindow):
         the space a larger window was opened for."""
         W = self.width()
         if hasattr(self, "_left_panel"):
-            self._left_panel.setFixedWidth(max(190, min(250, int(W * 0.19))))
+            self._left_panel.setFixedWidth(max(265, min(330, int(W * 0.22))))
         if hasattr(self, "_right_panel"):
-            self._right_panel.setFixedWidth(max(290, min(400, int(W * 0.27))))
-        # The network graph is the first thing to give up its space: below this
-        # height the gauges and the task list need it more, and the rate itself
-        # is still in STATUS.
+            self._right_panel.setFixedWidth(max(300, min(420, int(W * 0.23))))
         if hasattr(self, "_net_panel"):
-            self._net_panel.setVisible(self.height() >= 820 and LOOK.module_on("network"))
+            self._net_panel.setVisible(LOOK.module_on("network"))
         if hasattr(self, "_status_panel"):
-            self._status_panel.setVisible(self.height() >= 900 and LOOK.module_on("status"))
+            self._status_panel.setVisible(LOOK.module_on("status"))
         if hasattr(self, "_sys_panel"):
             self._sys_panel.setVisible(LOOK.module_on("systems"))
         if hasattr(self, "_apps_panel"):
             self._apps_panel.setVisible(_OS == "Windows" and LOOK.module_on("windows"))
         if hasattr(self, "_tasks_panel"):
             self._tasks_panel.setVisible(LOOK.module_on("tasks"))
-        if hasattr(self, "_left_panel"):
-            self._left_panel.setVisible(any(
-                LOOK.module_on(k) for k in ("systems", "windows", "network", "status", "tasks")))
+        if hasattr(self, "_cmd_panel"):
+            from gui.fx import enter_panel
+            opening = self._system_tray.isHidden() and self._system_btn.isChecked()
+            journal = self._right_panel.isHidden() and self._journal_btn.isChecked()
+            self._system_tray.setVisible(self._system_btn.isChecked())
+            self._system_tray.setFixedWidth(self._left_panel.width()+12)
+            self._cmd_panel.setFixedWidth(min(482, W - 90))
+            self._right_panel.setVisible(self._journal_btn.isChecked())
+            if opening:
+                enter_panel(self._system_tray,"left")
+            if journal:
+                enter_panel(self._right_panel,"right")
+            if hasattr(self, "board"):
+                self.board.left.setVisible(not self._system_btn.isChecked())
+                self.board.right.setVisible(not self._journal_btn.isChecked())
+            # Keep controls inside the visible TV area, even with overscan.
+            inset = max(0, round(W*.035)-24) if self.isFullScreen() else 0
+            edge = max(0, round(self.height()*.035)-10) if self.isFullScreen() else 0
+            self.centralWidget().layout().setContentsMargins(inset, edge, inset, edge)
+            compact = self.height() < 760
+            self._header.setFixedHeight(64 if compact else 82)
+            self._dock.setFixedHeight(62 if compact else 74)
+            y = edge + self._header.height() + 6
+            self._system_btn.move(inset + 24, y)
+            self._home_sleep.move(inset + 140, y)
+            self._journal_btn.move(W - inset - 132, y)
+            self._activity_btn.move(W - inset - 254, y)
         QTimer.singleShot(0, self._update_connectors)
 
     def _refresh_identity_rows(self) -> None:
@@ -1322,15 +1433,20 @@ class MainWindow(QMainWindow):
             self._row_voice.set_value(voice)
         self._refresh_status_strip()
 
+    def _show_speaker(self,name):
+        from core import inputlock
+        self._speaker_name = "" if inputlock.held() or self._muted else name
+        self._speaker_timeout.stop()
+        if self._speaker_name:
+            self._speaker_timeout.start(12000)
+        self._refresh_status_strip()
+
     def _refresh_status_strip(self) -> None:
-        if not hasattr(self, "_status_strip"):
-            return
-        mic = ("MIC · MUTED", "MUTED_C") if self._muted else ("MIC · LIVE", "GREEN")
-        self._status_strip.set_items([
-            (f"ENGINE · {getattr(self, '_engine_label', 'GEMINI LIVE')}", "GREEN"),
-            mic,
-            (f"PROTOCOL · {APP_PROTOCOL}", "PRI"),
-        ])
+        if hasattr(self, "_engine_chip"):
+            engine = getattr(self, "_engine_label", "GEMINI LIVE")
+            name=getattr(self,"_speaker_name","")
+            self._engine_chip.setText(engine + ("  ·  MIC PC SPENTO" if self._muted else
+                                                 "  ·  Voce · "+name[:18] if name else ""))
 
     def _build_left_panel(self) -> QWidget:
         w = QWidget()
@@ -1340,26 +1456,16 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
-        sysp = HoloPanel("SYSTEMS", "LIVE")
-        self._sys_panel = sysp
-        sysp.set_side("left", 1)
-        grid_w = QWidget()
-        grid_w.setStyleSheet("background: transparent;")
-        grid = QGridLayout(grid_w)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(2)
-        self._g_cpu = RingGauge("CPU")
-        self._g_mem = RingGauge("MEMORY")
-        self._g_gpu = RingGauge("GPU")
-        self._g_disk = RingGauge("DISK")
-        for i, g in enumerate((self._g_cpu, self._g_mem, self._g_gpu, self._g_disk)):
-            grid.addWidget(g, i // 2, i % 2)
-        sysp.body.addWidget(grid_w)
-        lay.addWidget(sysp)
+        from gui.system_panel import Resources
+        self._sys_panel = HoloPanel("Prestazioni", "LIVE")
+        self._sys_panel.set_side("left", 1)
+        self._resources = Resources()
+        self._sys_panel.body.addWidget(self._resources)
+        lay.addWidget(self._sys_panel)
 
         # The open apps, as tiles: a click brings that app to the front
         # (actions/window_control - never the assistant's own windows).
-        self._apps_panel = HoloPanel("WINDOWS", "")
+        self._apps_panel = HoloPanel("App aperte", "")
         self._apps_panel.set_side("left", 2)
         self._app_tiles = AppTiles()
         self._app_tiles.picked.connect(self._focus_app)
@@ -1367,23 +1473,23 @@ class MainWindow(QMainWindow):
         self._apps_panel.setVisible(_OS == "Windows")
         lay.addWidget(self._apps_panel)
 
-        self._net_panel = HoloPanel("NETWORK", "--")
+        self._net_panel = HoloPanel("Rete", "--")
         self._net_panel.set_side("left", 3)
         self._net_spark = Sparkline(samples=60, floor=0.25)
         self._net_panel.body.addWidget(self._net_spark)
         lay.addWidget(self._net_panel)
 
-        stp = HoloPanel("STATUS", "")
+        stp = HoloPanel("Dettagli", "")
         self._status_panel = stp
         stp.set_side("left", 4)
         os_name = {"Windows": "WINDOWS", "Darwin": "MACOS", "Linux": "LINUX"}.get(_OS, _OS.upper())
-        self._row_uptime = DataRow("UPTIME", "--:--", "GREEN")
-        self._row_temp = DataRow("CPU TEMP", "--")
-        self._row_proc = DataRow("PROCESSES", "--")
-        self._row_net = DataRow("NETWORK", "--")
-        self._row_os = DataRow("PLATFORM", os_name)
-        self._row_engine = DataRow("ENGINE", "--", "PRI")
-        self._row_voice = DataRow("VOICE", "--")
+        self._row_uptime = DataRow("Acceso da", "--:--", "GREEN")
+        self._row_temp = DataRow("Temperatura CPU", "--")
+        self._row_proc = DataRow("Processi", "--")
+        self._row_net = DataRow("Rete", "--")
+        self._row_os = DataRow("Sistema", os_name)
+        self._row_engine = DataRow("Motore", "--", "PRI")
+        self._row_voice = DataRow("Voce", "--")
         for row in (self._row_uptime, self._row_temp, self._row_proc, self._row_net, self._row_os,
                     self._row_engine, self._row_voice):
             stp.body.addWidget(row)
@@ -1391,7 +1497,7 @@ class MainWindow(QMainWindow):
 
         # Background tasks (core/tasks). Read from the engine every two seconds —
         # an in-memory list, no disk — and hidden rows cost nothing to paint.
-        self._tasks_panel = HoloPanel("TASKS", "")
+        self._tasks_panel = HoloPanel("Attività", "")
         self._tasks_panel.set_side("left", 5)
         rows_box = QWidget()
         rows_box.setStyleSheet("background: transparent;")
@@ -1405,7 +1511,7 @@ class MainWindow(QMainWindow):
             row.hide()
             rows_lay.addWidget(row)
             self._task_rows.append(row)
-        self._tasks_empty = QLabel("No background tasks yet.")
+        self._tasks_empty = QLabel("Nessuna attività in corso.")
         self._tasks_empty.setFont(px_font(10))
         self._tasks_empty.setWordWrap(True)
         self._tasks_empty.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
@@ -1480,7 +1586,7 @@ class MainWindow(QMainWindow):
     def _flip_tasks_panel(self) -> None:
         to_routines = self._tasks_stack.currentIndex() == 0
         self._tasks_stack.setCurrentIndex(1 if to_routines else 0)
-        self._tasks_panel.set_title("ROUTINES" if to_routines else "TASKS")
+        self._tasks_panel.set_title("Routine" if to_routines else "Attività")
         self._panel_switch.setText("TASKS" if to_routines else "ROUTINES")
         self._refresh_tasks()
 
@@ -1563,23 +1669,39 @@ class MainWindow(QMainWindow):
         self._show_content("ROUTINE", "\n".join(lines)[:4000])
 
     def _refresh_tasks(self) -> None:
+        from core.tasks import desktop
+        eng = desktop.engine()
+        tasks = eng.activity() if eng else []
+        if hasattr(self, "board"):
+            self.board.tasks = tasks
+        pending = [t for t in tasks if t["status"] in ("review", "approval")]
+        self._activity_btn.setText(f"Attività · {len(pending)}" if pending else "Attività")
+        if bool(pending) != getattr(self, "_pending_approval", False):
+            self._pending_approval = bool(pending)
+            self._activity_btn.setProperty("waiting", bool(pending))
+            from gui.activity import reveal
+            reveal(self._activity_btn)
         if getattr(self, "_tasks_stack", None) is not None and self._tasks_stack.currentIndex() == 1:
             self._refresh_routines()
             return
-        try:
-            from core.tasks import desktop
-            eng = desktop.engine()
-            tasks = eng.list(12) if eng else []
-        except Exception:
-            tasks = []
-        active = [t for t in tasks if t["status"] in ("running", "waiting_quota", "queued", "scheduled")]
+        active = pending + [t for t in tasks if t["status"] in ("running", "waiting_quota", "queued", "scheduled")]
         shown = (active + [t for t in tasks if t not in active])[:len(self._task_rows)]
         for i, row in enumerate(self._task_rows):
             task = shown[i] if i < len(shown) else None
             row.set_task(task)
             row.setVisible(task is not None)
         self._tasks_empty.setVisible(not shown)
-        self._tasks_panel.set_code(f"{len(active)} ACTIVE" if active else "")
+        self._tasks_panel.set_code(str(len(active)) if active else "")
+
+    def _open_activity(self, tid=None):
+        from core import inputlock
+        if inputlock.held():
+            return
+        from gui.activity import Activity
+        from core.tasks import desktop
+        panel = Activity(desktop.ensure(), self, tid)
+        panel.setWindowModality(Qt.WindowModality.WindowModal)
+        panel.show()
 
     def _open_task(self, tid: str) -> None:
         try:
@@ -1589,6 +1711,9 @@ class MainWindow(QMainWindow):
         except Exception:
             t = None
         if not t:
+            return
+        if t.get("connector"):
+            self._open_activity(tid)
             return
         if t["status"] == "done":
             body = f"{t['title']}\n\n{(t.get('result') or '').strip()}"
@@ -1612,84 +1737,115 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
-        comm = HoloPanel("COMMUNICATIONS", "LOG")
+        from gui.glass import Attachment, Button, Glass
+        comm = HoloPanel("Registro", "")
         comm.set_side("right", 6)
         self._comm_panel = comm
         self._log = LogWidget()
         comm.body.addWidget(self._log)
         lay.addWidget(comm, stretch=1)
 
-        cmd = HoloPanel("COMMAND", "INPUT")
-        cmd.set_side("right", 7)
-        self._cmd_panel = cmd
-        self._drop_zone = FileDropZone()
-        self._drop_zone.file_selected.connect(self._on_file_selected)
-        cmd.body.addWidget(self._drop_zone)
-
-        self._file_hint = QLabel("No file loaded")
-        self._file_hint.setFont(px_font(10))
-        self._file_hint.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        self._cmd_panel = Glass(31)
+        command = QVBoxLayout(self._cmd_panel)
+        command.setContentsMargins(6, 4, 6, 4)
+        self._file_hint = QLabel()
+        self._file_hint.setTextFormat(Qt.TextFormat.PlainText)
+        self._file_hint.setFont(px_font(11))
+        self._file_hint.setStyleSheet(f"padding-left: 14px; color: {C.TEXT_MED}")
         self._file_hint.setWordWrap(True)
-        cmd.body.addWidget(self._file_hint)
-
-        cmd.body.addWidget(self._build_input_row())
-
+        self._file_hint.hide()
+        command.addWidget(self._file_hint)
         row = QHBoxLayout()
-        row.setSpacing(8)
-        self._mute_btn = IconButton("mic", 38, "MIC ACTIVE", "GREEN")
-        self._mute_btn.setToolTip("Mute or unmute the microphone  [F4]")
-        self._mute_btn.clicked.connect(self._toggle_mute)
+        row.setSpacing(6)
+        command.addLayout(row)
+        self._drop_zone = Attachment()
+        self._drop_zone.file_selected.connect(self._on_file_selected)
+        self._drop_zone.cleared.connect(self._clear_attachment)
+        row.addWidget(self._drop_zone)
+        self._input = QLineEdit()
+        self._input.setPlaceholderText("Chiedi a JARVIS…")
+        self._input.setFont(px_font(15))
+        self._input.setStyleSheet(f"background: transparent; color: {C.WHITE}; border: 0; selection-background-color: {C.BORDER_A}")
+        self._input.returnPressed.connect(self._send)
+        row.addWidget(self._input, 1)
+        self._mute_btn = Button("mic", "PC", width=78)
         self._style_mute_btn()
-        row.addWidget(self._mute_btn, 1)
-        self._interrupt_btn = IconButton("stop", 38, "INTERRUPT", "MUTED_C")
-        self._interrupt_btn.setToolTip("Stop the assistant mid-sentence  [ESC]")
+        self._mute_btn.clicked.connect(self._toggle_mute)
+        self._interrupt_btn = Button("stop", plain=True)
+        self._interrupt_btn.setToolTip("Interrompi  [Esc]")
         self._interrupt_btn.clicked.connect(self._do_interrupt)
-        row.addWidget(self._interrupt_btn, 1)
-        cmd.body.addLayout(row)
-        lay.addWidget(cmd)
+        send = Button("up", solid=True)
+        send.setToolTip("Invia  [Invio]")
+        send.clicked.connect(self._send)
+        for b in (self._mute_btn, self._interrupt_btn, send):
+            row.addWidget(b)
         return w
+
+    def _clear_attachment(self):
+        self._current_file = None
+        self._file_hint.hide()
+        self._drop_zone.setToolTip("Allega o trascina un file o una cartella")
+        self._fit_side_columns()
+        if self.on_file_selected:
+            self.on_file_selected("")
 
     def _build_quick_drawer(self) -> QWidget:
         """Floating panel under the gear: the things you set once."""
-        self._BTN_PRI, self._BTN_DIM = btn_css("primary"), btn_css("dim")
-        w = HoloPanel("SETUP", "", parent=self.centralWidget())
+        w = QWidget(self.centralWidget())
         w.setObjectName("QuickDrawer")
+        w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        w.setStyleSheet(f"""
+            #QuickDrawer {{ background:{C.PANEL}; border:1px solid {C.BORDER_A}; border-radius:21px }}
+            #QuickDrawer QPushButton {{ text-align:left; padding-left:13px; color:{C.TEXT};
+                background:transparent; border:none; border-radius:10px }}
+            #QuickDrawer QPushButton:hover {{ background:{C.PRI_GHO}; color:{C.PRI} }}
+        """)
         w.hide()
-        lay = w.body
-        lay.setSpacing(5)
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(10, 12, 10, 10)
+        lay.setSpacing(2)
+        title = QLabel("   Impostazioni")
+        title.setFont(px_font(15, QFont.Weight.DemiBold))
+        title.setStyleSheet(f"color:{C.WHITE}; background:transparent")
+        title.setFixedHeight(29)
+        lay.addWidget(title)
 
-        def _btn(text, slot, style=None):
+        def _btn(text, slot):
             b = QPushButton(text)
-            b.setFixedHeight(30)
-            b.setFont(px_font(11, QFont.Weight.DemiBold, spacing=1.2))
+            b.setFixedHeight(32)
+            b.setFont(px_font(13, QFont.Weight.Medium))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setStyleSheet(style or self._BTN_DIM)
             b.clicked.connect(slot)
             lay.addWidget(b)
             return b
 
-        _btn("◉  REMOTE CONTROL", self._open_remote, self._BTN_PRI)
-        _btn("⊞  CREATE DESKTOP SHORTCUT", self._create_desktop_shortcut)
-        self._autostart_btn = _btn("◉  AUTO-START: OFF", self._toggle_autostart)
-        _btn("⚙  CUSTOMISE ASSISTANT", self._open_customize)
-        _btn("🎧  AUDIO DEVICES", self._open_audio_devices)
-        _btn("🧠  MEMORY", self._open_memory_panel)
-        _btn("🧩  PLUGINS", self._open_plugin_manager)
-        _btn("⚙  PLUGIN SETTINGS", self._open_plugin_settings)
-        _btn("🔒  UNLOCK PIN", self._set_unlock_pin)
-        # The button is built here with the rest of the drawer; the panel behind
-        # it — and the whole providers package — is imported on the click. The
-        # drawer used to stutter for a measured 2.104 seconds because a state
-        # check imported openwakeword while it was being built, and adding a
-        # second thing that does that would undo the fix rather than repeat it.
-        # "&&": a single & in a button label is Qt's shortcut marker, and it
-        # was being drawn as an underscore — "ENGINE _PROVIDERS".
-        _btn("🔌  ENGINE && PROVIDERS", self._open_providers)
+        def divider():
+            line = QWidget()
+            line.setFixedHeight(1)
+            line.setStyleSheet(f"background:{C.BORDER}")
+            lay.addWidget(line)
+
+        _btn("Personalizza assistente", self._open_customize)
+        _btn("Dispositivi audio", self._open_audio_devices)
+        _btn("Profili vocali", self._open_speakers)
+        _btn("File del notch", self._open_shelf)
+        _btn("Memoria", self._open_memory_panel)
+        _btn("Motori e provider", self._open_providers)
+        divider()
+        _btn("Plugin", self._open_plugin_manager)
+        _btn("Impostazioni plugin", self._open_plugin_settings)
+        _btn("Controllo remoto", self._open_remote)
+        _btn("Disconnetti remoto", self._disconnect_remote)
+        divider()
+        self._autostart_btn = _btn("", self._toggle_autostart)
+        _btn("Crea collegamento sul desktop", self._create_desktop_shortcut)
+        _btn("PIN di sblocco", self._set_unlock_pin)
 
         w.adjustSize()
         return w
 
     def _build_controls_drawer(self) -> QWidget:
+        self._BTN_DIM = btn_css("dim")
         """The switches that get flicked every day, in their own panel."""
         w = HoloPanel("CONTROLS", "", parent=self.centralWidget())
         w.setObjectName("QuickDrawer")
@@ -1783,7 +1939,7 @@ class MainWindow(QMainWindow):
 
     def _show_apps(self, apps: list) -> None:
         self._app_tiles.set_apps(apps)
-        self._apps_panel.set_code(f"{len(apps)} OPEN" if apps else "")
+        self._apps_panel.set_code(f"{len(apps)}" if apps else "")
 
     def _focus_app(self, name: str) -> None:
         def work():
@@ -1801,6 +1957,8 @@ class MainWindow(QMainWindow):
             self._position_quick_drawer()
             self._quick_drawer.show()
             self._quick_drawer.raise_()
+            from gui.fx import enter_panel
+            enter_panel(self._quick_drawer)
         else:
             self._quick_drawer.hide()
 
@@ -1812,6 +1970,8 @@ class MainWindow(QMainWindow):
             self._position_ctrl_drawer()
             self._ctrl_drawer.show()
             self._ctrl_drawer.raise_()
+            from gui.fx import enter_panel
+            enter_panel(self._ctrl_drawer)
         else:
             self._ctrl_drawer.hide()
 
@@ -1828,7 +1988,7 @@ class MainWindow(QMainWindow):
             self._ctrl_btn.setChecked(False)
 
     def _place_drawer(self, drawer, left: int):
-        _W = 250
+        _W = 282 if drawer is self._quick_drawer else 250
         drawer.setFixedWidth(_W)
         drawer.adjustSize()
         cw = self.centralWidget()
@@ -1862,51 +2022,35 @@ class MainWindow(QMainWindow):
                 pass
             self._place_drawer(self._ctrl_drawer, left)
 
-    def _build_input_row(self) -> QWidget:
-        box = CommandFrame()
-        row = QHBoxLayout(box)
-        row.setContentsMargins(12, 0, 4, 0)
-        row.setSpacing(6)
-        prompt = QLabel("›")
-        prompt.setFont(px_font(20, QFont.Weight.Light))
-        prompt.setStyleSheet(f"color: {C.PRI}; background: transparent;")
-        row.addWidget(prompt)
 
-        self._input = QLineEdit()
-        self._input.setPlaceholderText("Type a command or question…")
-        self._input.setFont(px_font(13))
-        self._input.setStyleSheet(f"""
-            QLineEdit {{
-                background: transparent; color: {C.WHITE};
-                border: none; padding: 0;
-                selection-background-color: {C.PRI_GHO};
-            }}
-        """)
-        self._input.returnPressed.connect(self._send)
-        row.addWidget(self._input, stretch=1)
-
-        send = IconButton("send", 32)
-        send.setToolTip("Send  [Enter]")
-        send.clicked.connect(self._send)
-        row.addWidget(send)
-        return box
 
     def _build_content_panel(self) -> QWidget:
         """
         Panel below the HUD — shows search results, news, briefings, reviews.
         Hidden by default; appears when show_content() is called.
         """
-        w = HoloPanel("BRIEFING", "")
+        holder = QWidget()
+        layout = QHBoxLayout(holder)
+        layout.setContentsMargins(0,0,0,0)
+        layout.setSpacing(0)
+        self._result_card = w = HoloPanel("BRIEFING", "")
+        layout.addStretch()
+        layout.addWidget(w, 1000)
+        layout.addStretch()
+        holder.hide()
         w.setObjectName("ContentPanel")
-        w.hide()
         # The panel paints its own title and time; these stand in for the
         # labels that used to hold them, so everything that sets them still does.
         self._content_title_lbl = PanelText(w, "title")
         self._content_ts_lbl = PanelText(w, "code")
 
         dismiss = IconButton("close", 22)
-        dismiss.setToolTip("Dismiss")
-        dismiss.clicked.connect(w.hide)
+        self._search_expand = IconButton("expand", 22)
+        self._search_expand.setToolTip("Espandi o riduci i risultati")
+        self._search_expand.clicked.connect(self._toggle_results)
+        w.add_header_widget(self._search_expand)
+        dismiss.setToolTip("Chiudi")
+        dismiss.clicked.connect(holder.hide)
         w.add_header_widget(dismiss)
 
         self._content_display = QTextEdit()
@@ -1926,7 +2070,11 @@ class MainWindow(QMainWindow):
             }}
         """ + scroll_css())
         w.body.addWidget(self._content_display)
-        return w
+        return holder
+
+    def _toggle_results(self):
+        self._compact_results = not self._compact_results
+        self._reveal_below_hud(self._content_panel, 118 if self._compact_results else 260)
 
     def _reveal_below_hud(self, panel: QWidget, want: int) -> None:
         """Show a panel under the HUD at a usable height.
@@ -1935,11 +2083,19 @@ class MainWindow(QMainWindow):
         content panel a height of 0 while leaving it "visible", so the next
         search result, review or finished task landed in a panel nobody could
         see."""
+        resize_content = panel is self._content_panel
+        if resize_content:
+            compact = want == 118
+            self._result_card.setMaximumWidth(590 if compact else 16777215)
+            self._search_expand.setVisible(getattr(self, "_search_active", False))
+            self._result_card._place_header()
+            self._content_display.setFont(px_font(12 if compact else 13))
+            panel.setMaximumHeight(118 if compact else 16777215)
         panel.show()
         split = self._center_split
         idx = split.indexOf(panel)
         sizes = split.sizes()
-        if idx < 0 or sizes[idx] >= 60:
+        if idx < 0 or (sizes[idx] >= 60 and not resize_content):
             return
         total = sum(sizes) or split.height()
         new = [0] * len(sizes)
@@ -1959,11 +2115,17 @@ class MainWindow(QMainWindow):
         label, dash, rest = str(title or "").partition(" — ")
         self._content_title_lbl.setText((label.upper() + dash + rest)[:48])
         self._content_ts_lbl.setText(_time.strftime("%H:%M:%S"))
+        self._search_active = self._compact_results = label.strip().casefold() in ("search", "ricerca", "web search")
+        if self._search_active and text.startswith("Search results for:") and dash:
+            text = text.partition("\n")[2].lstrip()
         self._content_display.setPlainText(text)
         self._content_display.moveCursor(
             self._content_display.textCursor().MoveOperation.Start
         )
-        self._reveal_below_hud(self._content_panel, 220)
+        self._reveal_below_hud(self._content_panel, 118 if self._compact_results else 154)
+        if not self._search_active:
+            from gui.activity import reveal
+            reveal(self._content_display)
 
     # ── the coding agent, live ───────────────────────────────────────────────
     # The panel under the head shows a coding job while it runs: what was asked,
@@ -2002,7 +2164,7 @@ class MainWindow(QMainWindow):
             fin = C.GREEN if status == "done" else (C.RED if status == "failed" else C.ACC2)
             strip.append(f'<span style="color:{fin};"><b>● {e(status.upper())}</b></span>')
 
-        parts = [f'<div style="color:{C.TEXT}; font-family:Courier New;">',
+        parts = [f'<div style="color:{C.TEXT}; font-family:Outfit, Segoe UI;">',
                  f'<div style="color:{C.TEXT_DIM};">{"  ".join(strip)}'
                  f'&nbsp;&nbsp;·&nbsp;&nbsp;{took:.0f}s</div>',
                  f'<div style="margin-top:6px;"><span style="color:{C.TEXT_DIM};">'
@@ -2046,6 +2208,7 @@ class MainWindow(QMainWindow):
         bar.setValue(keep)
         if first:
             self.hud.glance(0.0, -0.85, hold=1.3)
+        self._search_active = False
         self._reveal_below_hud(self._content_panel, 260)
 
     # ── document review ──────────────────────────────────────────────────────
@@ -2127,6 +2290,7 @@ class MainWindow(QMainWindow):
         self._content_display.setHtml("".join(parts))
         self._content_display.moveCursor(
             self._content_display.textCursor().MoveOperation.Start)
+        self._search_active = False
         self._reveal_below_hud(self._content_panel, 260)
 
     # ── quiz panel ───────────────────────────────────────────────────────────
@@ -2161,7 +2325,11 @@ class MainWindow(QMainWindow):
         lay = w.body
         lay.setSpacing(8)
 
+        from gui.quiz_controls import progress_bar
+        self._quiz_progress = progress_bar()
+        lay.addWidget(self._quiz_progress)
         self._quiz_q_lbl = QLabel("")
+        self._quiz_q_lbl.setTextFormat(Qt.TextFormat.PlainText)
         self._quiz_q_lbl.setWordWrap(True)
         self._quiz_q_lbl.setFont(px_font(15))
         self._quiz_q_lbl.setStyleSheet(f"color: {C.WHITE}; background: transparent;")
@@ -2169,13 +2337,21 @@ class MainWindow(QMainWindow):
 
         self._quiz_answers = QWidget()
         self._quiz_answers.setStyleSheet("background: transparent;")
-        self._quiz_answers_lay = QVBoxLayout(self._quiz_answers)
+        self._quiz_answers_lay = QGridLayout(self._quiz_answers)
         self._quiz_answers_lay.setContentsMargins(0, 2, 0, 0)
         self._quiz_answers_lay.setSpacing(5)
-        lay.addWidget(self._quiz_answers)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea {border:0; background:transparent}" + scroll_css())
+        scroll.setWidget(self._quiz_answers)
+        scroll.setMinimumHeight(78)
+        self._quiz_scroll = scroll
+        lay.addWidget(scroll, 1)
 
         self._quiz_note_lbl = QLabel("")
         self._quiz_note_lbl.setWordWrap(True)
+        self._quiz_note_lbl.setTextFormat(Qt.TextFormat.PlainText)
         self._quiz_note_lbl.setFont(px_font(12))
         self._quiz_note_lbl.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
         self._quiz_note_lbl.hide()
@@ -2207,7 +2383,7 @@ class MainWindow(QMainWindow):
         }
         self._quiz_title_lbl.setText((topic or "quiz").upper()[:48])
         self.hud.glance(0.0, -0.85, hold=1.3)
-        self._reveal_below_hud(self._quiz_panel, 250)
+        self._reveal_below_hud(self._quiz_panel, 360)
         self._quiz_render()
 
     def _hide_quiz(self):
@@ -2226,6 +2402,9 @@ class MainWindow(QMainWindow):
         q = self._quiz["questions"][self._quiz["i"]]
         n, total = self._quiz["i"] + 1, len(self._quiz["questions"])
         self._quiz_count_lbl.setText(f"{n} / {total}")
+        self._quiz_progress.setRange(0, total)
+        self._quiz_progress.setValue(n)
+        self._quiz_scroll.verticalScrollBar().setValue(0)
         self._quiz_q_lbl.setText(q.get("question", ""))
         self._quiz_note_lbl.hide()
         self._quiz_next_btn.hide()
@@ -2234,16 +2413,17 @@ class MainWindow(QMainWindow):
 
         opts = q.get("options") or []
         if opts:
-            for text in opts:
-                b = self._quiz_btn("   " + text)
+            from gui.quiz_controls import Answer
+            for index, text in enumerate(opts):
+                b = Answer(index, text)
                 b.clicked.connect(lambda _=False, t=text: self._quiz_submit(t))
-                self._quiz_answers_lay.addWidget(b)
+                self._quiz_answers_lay.addWidget(b, index // 2, index % 2)
         else:
             row = QWidget(); row.setStyleSheet("background: transparent;")
             h = QHBoxLayout(row); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(6)
             field = QLineEdit()
             field.setFont(hud_font(9))
-            field.setPlaceholderText("your answer")
+            field.setPlaceholderText("La tua risposta")
             field.setStyleSheet(f"""
                 QLineEdit {{
                     background: {C.PANEL2}; color: {C.WHITE};
@@ -2251,13 +2431,13 @@ class MainWindow(QMainWindow):
                 }}
                 QLineEdit:focus {{ border-color: {C.PRI_DIM}; }}
             """)
-            send = self._quiz_btn("ANSWER", primary=True)
+            send = self._quiz_btn("Rispondi", primary=True)
             send.setFixedWidth(90)
             field.returnPressed.connect(lambda: self._quiz_submit(field.text()))
             send.clicked.connect(lambda: self._quiz_submit(field.text()))
             h.addWidget(field, stretch=1)
             h.addWidget(send)
-            self._quiz_answers_lay.addWidget(row)
+            self._quiz_answers_lay.addWidget(row, 0, 0, 1, 2)
             field.setFocus()
 
     def _quiz_submit(self, given: str):
@@ -2284,22 +2464,25 @@ class MainWindow(QMainWindow):
             wdg = self._quiz_answers_lay.itemAt(i).widget()
             if wdg is not None:
                 wdg.setEnabled(False)
+                if hasattr(wdg, "mark"):
+                    selected = wdg.text() == given
+                    wdg.mark(verdict if selected else True if wdg.text() == q.get("answer") else None)
 
         if verdict is True:
-            mark, colour = "✓  correct", C.GREEN
+            mark, colour = "✓  Risposta corretta", C.GREEN
         elif verdict is False:
             mark, colour = "✕  " + str(q.get("answer", "")), C.RED
         else:
             # Open answers and near-miss gap-fills are JARVIS's to judge. Saying
             # so is honest; marking it wrong here would be a guess.
-            mark, colour = "…  noted — I'll go over this one with you", C.ACC2
+            mark, colour = "Rivediamo insieme la risposta", C.ACC2
         note = q.get("note") or ""
         self._quiz_note_lbl.setText(mark + (("\n" + note) if note else ""))
         self._quiz_note_lbl.setStyleSheet(f"color: {colour}; background: transparent;")
         self._quiz_note_lbl.show()
 
         last = self._quiz["i"] >= len(self._quiz["questions"]) - 1
-        self._quiz_next_btn.setText("FINISH  →" if last else "NEXT  →")
+        self._quiz_next_btn.setText("Risultato" if last else "Avanti")
         self._quiz_next_btn.show()
         self._quiz_next_btn.setFocus()
 
@@ -2350,37 +2533,65 @@ class MainWindow(QMainWindow):
             threading.Thread(target=self.on_text_command, args=(msg,), daemon=True).start()
 
     def _build_footer(self) -> QWidget:
-        """The dock: status on the left, the round buttons in the middle,
-        the shortcuts on the right. The two drawers are split by how often a
-        thing is touched: the ones you set once behind SETUP, the everyday
-        switches behind CONTROLS."""
-        dock = Dock()
-        self._dock = dock
-        self._drawer_btn = dock.add_button(DockButton("gear", "SETUP"))
-        self._drawer_btn.setCheckable(True)
-        self._drawer_btn.setToolTip("Setup — things you set once")
-        self._drawer_btn.clicked.connect(self._toggle_drawer)
-        self._ctrl_btn = dock.add_button(DockButton("sliders", "CONTROLS"))
-        self._ctrl_btn.setCheckable(True)
-        self._ctrl_btn.setToolTip("Controls — the everyday switches")
-        self._ctrl_btn.clicked.connect(self._toggle_controls)
-        b = dock.add_button(DockButton("look", "LOOK"))
-        b.setToolTip("Appearance — colour, centre, panels, motion")
-        b.clicked.connect(self._open_appearance)
-        b = dock.add_button(DockButton("plug", "PLUGINS"))
-        b.setToolTip("Plugins")
-        b.clicked.connect(self._open_plugin_manager)
-        b = dock.add_button(DockButton("chip", "MEMORY"))
-        b.setToolTip("What the assistant remembers")
-        b.clicked.connect(self._open_memory_panel)
-        self._fs_btn = dock.add_button(DockButton("expand", "SCREEN"))
-        self._fs_btn.setToolTip("Fullscreen  [F11]")
-        self._fs_btn.clicked.connect(self._toggle_fullscreen)
-        dock.finish()
-        self._status_strip = dock
-        dock.set_right("F4 MUTE  ·  F11 FULLSCREEN  ·  ESC INTERRUPT")
+        from gui.glass import Button, Glass
+        from memory.config_manager import get_voice_profile
+        self._dock = QWidget()
+        self._dock.setFixedHeight(74)
+        row = QGridLayout(self._dock)
+        row.setContentsMargins(24, 8, 24, 10)
+        row.setColumnStretch(0, 1)
+        row.setColumnStretch(2, 1)
+        self._engine_chip = QLabel()
+        self._engine_chip.setFont(px_font(10, QFont.Weight.Medium, spacing=1.4))
+        self._engine_chip.setStyleSheet(f"color: {C.TEXT_DIM}")
+        row.addWidget(self._engine_chip, 0, 0)
         self._refresh_status_strip()
-        return dock
+        nav = Glass(26)
+        bar = QHBoxLayout(nav)
+        bar.setContentsMargins(7, 5, 7, 5)
+        bar.setSpacing(4)
+        for name, icon, tip, slot in (
+            ("_drawer_btn", "gear", "Impostazioni", self._toggle_drawer),
+            ("_ctrl_btn", "sliders", "Controlli", self._toggle_controls),
+            ("_look_btn", "look", "Aspetto", self._open_appearance),
+            ("_plugins_btn", "plug", "Plugin", self._open_plugin_manager),
+            ("_memory_btn", "brain", "Memoria", self._open_memory_panel),
+            ("_fs_btn", "expand", "Schermo intero  [F11]", self._toggle_fullscreen)):
+            button = Button(icon, width=46, plain=True)
+            button.setToolTip(tip)
+            button.setAccessibleName(tip)
+            button.setCheckable(name in ("_drawer_btn", "_ctrl_btn"))
+            button.clicked.connect(slot)
+            bar.addWidget(button)
+            setattr(self, name, button)
+        row.addWidget(nav, 0, 1, Qt.AlignmentFlag.AlignCenter)
+        sound = QHBoxLayout()
+        sound.addStretch()
+        self._voice_btn = Button("wave", "JARVIS", width=108)
+        self._voice_btn.setCheckable(True)
+        self._voice_btn.setChecked(get_voice_profile())
+        self._voice_btn.setText("JARVIS" if self._voice_btn.isChecked() else "Naturale")
+        self._voice_btn.setToolTip("Alterna JARVIS e Naturale. Il cambio avvia una nuova conversazione Live.")
+        self._voice_btn.clicked.connect(self._change_voice_profile)
+        sound.addWidget(self._voice_btn)
+        reset = Button("reset", plain=True)
+        reset.setToolTip("Ripristina voce")
+        reset.clicked.connect(lambda: self.on_voice_reset and self.on_voice_reset())
+        sound.addWidget(reset)
+        row.addLayout(sound, 0, 2)
+        return self._dock
+
+    def _change_voice_profile(self, enabled):
+        from memory.config_manager import update_config
+        try:
+            update_config(jarvis_voice=enabled)
+        except Exception as exc:
+            self._voice_btn.setChecked(not enabled)
+            self._log.append_log(f"ERR: Salvataggio voce non riuscito · {exc}")
+            return
+        self._voice_btn.setText("JARVIS" if enabled else "Naturale")
+        if self.on_voice_change:
+            self.on_voice_change()
 
     # ── Mark 58: modules, lines to the core, start-up, appearance ────────────
     def _modules(self):
@@ -2391,43 +2602,24 @@ class MainWindow(QMainWindow):
                           ("tasks", "_tasks_panel")):
             if hasattr(self, name):
                 out.append((key, getattr(self, name), "left"))
-        for name in ("_comm_panel", "_cmd_panel"):
+        for name in ("_comm_panel",):
             if hasattr(self, name):
                 out.append(("", getattr(self, name), "right"))
         return out
 
     def _update_connectors(self) -> None:
-        try:
-            root = self.centralWidget()
-            if not isinstance(root, HudRoot):
-                return
-            hud = self.hud
-            showing = (LOOK.hud and hud.isVisible()
-                       and self._hud_cam_stack.currentWidget() is hud)
-            if not showing:
-                root.set_geometry_hints([], None)
-                hud.set_connectors([])
-                return
-            gx, gy, r = hud.core_geometry()
-            off = hud.mapTo(root, QPoint(0, 0))
-            cx, cy = gx + off.x(), gy + off.y()
-            R = r * (1.18 if hud.hud_style == "deck" else 1.05)
-            lines = []
-            for _key, panel, side in self._modules():
-                if not panel.isVisible() or panel.height() < 40:
-                    continue
-                n = panel.node_point()
-                q = panel.mapTo(root, QPoint(int(n.x()), int(n.y())))
-                lines.append(connector(QPointF(q), -1 if side == "left" else 1, cx, cy, R))
-            root.set_geometry_hints(lines, (cx, cy, r))
-            hud.set_connectors([[QPointF(pt.x() - off.x(), pt.y() - off.y()) for pt in l]
-                                for l in lines])
-        except Exception as e:
-            print(f"[HUD] lines to the core not drawn: {e}")
+        root = self.centralWidget()
+        if not isinstance(root, HudRoot):
+            return
+        if not self.hud.isVisible() or self._hud_cam_stack.currentWidget() is not self.hud:
+            root.set_geometry_hints([], None)
+            return
+        gx, gy, r = self.hud.core_geometry()
+        off = self.hud.mapTo(root, QPoint(0, 0))
+        root.set_geometry_hints([], (gx + off.x(), gy + off.y(), r))
 
     def _start_boot(self) -> None:
         try:
-            self.hud.start_boot()
             i = 0
             for _key, panel, _side in self._modules():
                 if panel.isVisible():
@@ -2436,7 +2628,25 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[HUD] start-up build skipped: {e}")
 
+    def _receive_cloud_look(self, value):
+        scene={"plasma":"plasma","sfera":"brain","vortice":"vortice"}.get(value.get("scene"))
+        if scene and value.get("motion") in ("full","calm","off"):
+            self._applying_look=True
+            try:
+                for key,item in (("orb",scene),("motion",value["motion"]),("glow",value.get("glow",LOOK.get("glow",70)))):
+                    if LOOK.get(key)!=item:
+                        LOOK.set(key,item)
+            finally:
+                self._applying_look=False
+
     def _on_look_changed(self, key: str) -> None:
+        if key in ("orb","motion","glow") and not getattr(self,"_applying_look",False):
+            from core import phone_agenda
+            phone_agenda.appearance_changed(LOOK)
+        self._sync_scene()
+        # The saved accent applies to both presentation modes.
+        if key in ("hybrid", "orb"):
+            self._refresh_hud_btn()
         self._fit_side_columns()
         root = self.centralWidget()
         root.update()
@@ -2453,8 +2663,7 @@ class MainWindow(QMainWindow):
                 pass
         self._close_setup()
         self._close_controls()
-        cfg = _read_full_config()
-        ov = AppearanceOverlay(self.hud.hud_style, cfg.get("ui_color", "") or DEFAULT_UI_COLOR,
+        ov = AppearanceOverlay(self.hud.active_style, C.PRI,
                                parent=self.centralWidget())
         ov.centre_picked.connect(self._set_hud_style)
         ov.accent_picked.connect(self._set_accent)
@@ -2473,23 +2682,22 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self._open_appearance)
 
     def _set_hud_style(self, style: str) -> None:
-        from memory.config_manager import save_hud_style
-        save_hud_style(style)
-        self.hud.hud_style = style
-        self.hud.update()
-        self._refresh_hud_btn()
-        QTimer.singleShot(0, self._update_connectors)
+        self._choose_scene(style if style in ("brain", "plasma", "vortice") else "plasma")
 
     def _set_accent(self, hx: str) -> None:
         self._preview_ui_color(hx)
         try:
             from memory.config_manager import update_config
             update_config(ui_color=hx.strip().lower())
+            LOOK.set("tv_accent", True)
         except Exception as e:
             self._log.append_log(f"ERR: Colour not saved — {e}")
         self._on_look_changed("accent")
 
     def _on_file_selected(self, path: str):
+        self._file_hint.show()
+        QTimer.singleShot(0, self._fit_side_columns)
+        self._drop_zone.setToolTip("Rimuovi allegato")
         self._current_file = path
         if self.on_file_selected:
             self.on_file_selected(path)
@@ -2527,22 +2735,86 @@ class MainWindow(QMainWindow):
             threading.Thread(target=self.on_text_command, args=(msg,), daemon=True).start()
 
     def notify_phone_connected(self) -> None:
+        self._remote_connected_sig.emit()
+
+    def _install_remote_control(self) -> None:
+        try:
+            from remote.integration import install
+            self._remote_server = install(self)
+        except Exception as exc:
+            self._log.append_log(f"ERR: Remote control could not start: {exc}")
+
+    def _show_remote_connected(self) -> None:
         if self._remote_overlay and self._remote_overlay.isVisible():
             self._remote_overlay.mark_connected()
 
+    def _disconnect_remote(self) -> None:
+        if self.on_remote_disconnect:
+            self.on_remote_disconnect()
+        else:
+            self._log.append_log("SYS: Remote dashboard not available.")
+
+    def _open_home_browser(self, grant):
+        from core import inputlock, phone_agenda
+        from PyQt6.QtGui import QDesktopServices
+        self._opening_home = False
+        if inputlock.held():
+            return
+        if not grant:
+            self._log.append_log("ERR: Jarvis Home non raggiungibile. Riprova.")
+            return
+        # The browser consumes this one-use launch grant before loading data.
+        address = QUrl(phone_agenda.ORIGIN + "/")
+        address.setFragment("start=" + grant)
+        if not QDesktopServices.openUrl(address):
+            self._log.append_log("ERR: Impossibile aprire Jarvis Home.")
+
     def _open_remote(self):
+        from core import inputlock, phone_agenda
+        if inputlock.held():
+            return
+        if phone_agenda.SECRET.is_file():
+            if getattr(self, "_opening_home", False):
+                return
+            self._opening_home = True
+            def prepare():
+                try:
+                    grant = phone_agenda.request("launch")["grant"]
+                except Exception:
+                    grant = ""
+                self._open_home_sig.emit(grant)
+            threading.Thread(target=prepare, daemon=True, name="home-browser").start()
+            return
         if not self.on_remote_clicked:
             self._log.append_log("SYS: Dashboard not running — remote unavailable.")
             return
-        result = self.on_remote_clicked()
-        if not result:
-            self._log.append_log("SYS: Could not generate remote key.")
+        if getattr(self, "_pairing_busy", False):
             return
+        self._pairing_busy = True
+        issue = self.on_remote_clicked
+        def worker():
+            try:
+                result = issue()
+            except Exception as exc:
+                result = str(exc)
+            self._pairing_sig.emit(result)
+        threading.Thread(target=worker, daemon=True, name="phone-pair").start()
+
+    def _show_pairing(self, result):
+        self._pairing_busy = False
+        from core import inputlock
+        if inputlock.held():
+            return
+        if not result or isinstance(result, str):
+            reason = result or "Il server locale non è disponibile."
+            self._log.append_log("ERR: " + reason)
+            result = ("", "", "", "", reason, False)
         url    = result[0]
         key    = result[1]
         auto   = result[2] if len(result) >= 3 else ""
         manual = result[3] if len(result) >= 4 else url
         berr   = result[4] if len(result) >= 5 else ""
+        connected = bool(result[5]) if len(result) >= 6 else False
         if self._remote_overlay:
             try:
                 self._remote_overlay._do_close()
@@ -2551,13 +2823,17 @@ class MainWindow(QMainWindow):
         cw  = self.centralWidget()
         ow, oh = RemoteKeyOverlay._OW, RemoteKeyOverlay._OH
         ov  = RemoteKeyOverlay(url, key, auto_login_url=auto, manual_url=manual,
-                               expiry_secs=600, parent=cw,
-                               bind_error=berr)
-        ov.set_new_key_callback(self.on_remote_clicked)
+                               parent=cw,
+                               bind_error=berr,
+                               disconnect_callback=self.on_remote_disconnect, retry_callback=self._open_remote,
+                               issue_code=self.on_remote_clicked if not key else None)
+        if connected:
+            ov._disconnect_btn.show()
         ov.closed.connect(lambda: setattr(self, '_remote_overlay', None))
         self._show_popup(ov, ow, oh)
         self._remote_overlay = ov
-        self._log.append_log(f"SYS: Remote key generated — manual: {manual or url}")
+        if url:
+            self._log.append_log(f"SYS: Jarvis Remote · {manual or url}")
 
     # ── Auto-start ──────────────────────────────────────────────────────────────
 
@@ -2643,8 +2919,8 @@ class MainWindow(QMainWindow):
     def _update_autostart_btn(self, enabled: bool):
         if not hasattr(self, '_autostart_btn'):
             return
-        self._autostart_btn.setText("◉  AUTO-START: ON" if enabled else "◉  AUTO-START: OFF")
-        self._autostart_btn.setStyleSheet(btn_css("on" if enabled else "off"))
+        self._autostart_btn.setText("Avvio automatico     " + ("Attivo" if enabled else "Disattivato"))
+        self._autostart_btn.setStyleSheet(f"color:{C.PRI if enabled else C.TEXT_MED}")
 
     def _set_unlock_pin(self):
         """The PIN that opens the lock screen another way (core/inputlock) -
@@ -2718,6 +2994,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, '_wake_btn'):
             return
         st = self._wake_state()
+        self._sync_home_sleep(st["awake"])
         _on, _off = btn_css("on"), btn_css("off")
         self._wake_btn.setEnabled(True)
         if not st["ready"]:
@@ -2752,37 +3029,14 @@ class MainWindow(QMainWindow):
             else "Hold a key to talk instead of streaming the mic continuously.")
 
     def _refresh_hud_btn(self):
-        from memory.config_manager import get_hud_style
-        style = get_hud_style()
-        # None of them is "off", so all read as active — this is a choice
-        # between looks, not a switch with a disabled side. Each tap moves on.
-        self._hud_btn.setText({"face": "🧑  HUD: ANIMATED FACE", "core": "◉  HUD: REACTOR CORE"}
-                              .get(style, "◎  HUD: DECK CORE"))
+        names = {"brain": "Sfera", "plasma": "Plasma", "vortice": "Vortice"}
+        self._hud_btn.setText("Scena   ·   " + names.get(LOOK.get("orb"), "Plasma"))
         self._hud_btn.setStyleSheet(btn_css("choice"))
-        self._hud_btn.setToolTip({
-            "face": "An animated head that speaks your words and shows what JARVIS is "
-                    "doing. Tap to switch to the reactor core.",
-            "core": "A 3-D reactor core that turns with the state and moves with your "
-                    "voice. Tap to switch to the deck core.",
-        }.get(style, "Rings around the voice: cyan while listening, amber while speaking. "
-                     "Tap to switch to the animated head."))
+        self._hud_btn.setToolTip("Cambia scena")
 
     def _toggle_hud_style(self):
-        """Swap the centrepiece. Both objects stay in memory, so the change is
-        instant and switching back costs nothing."""
-        from memory.config_manager import HUD_STYLES, get_hud_style, save_hud_style
-        now = get_hud_style()
-        want = HUD_STYLES[(HUD_STYLES.index(now) + 1) % len(HUD_STYLES)] if now in HUD_STYLES else "deck"
-        save_hud_style(want)
-        try:
-            self.hud.hud_style = want
-            self.hud.update()
-        except Exception:
-            pass
-        self._refresh_hud_btn()
-        self._log.append_log({"face": "SYS: HUD switched to the animated face.",
-                              "core": "SYS: HUD switched to the reactor core."}.get(
-                                  want, "SYS: HUD switched to the deck core."))
+        modes = ("plasma", "brain", "vortice")
+        self._choose_scene(modes[(modes.index(self.hud.active_style) + 1) % len(modes)])
 
     def _toggle_ptt(self):
         from memory.config_manager import (get_push_to_talk_enabled,
@@ -2902,7 +3156,7 @@ class MainWindow(QMainWindow):
         ov = CustomizeOverlay(
             cfg.get("assistant_name", "JARVIS") or "JARVIS",
             cfg.get("user_name", ""),
-            cfg.get("ui_color", "") or DEFAULT_UI_COLOR,
+            C.PRI,
             cfg.get("voice_name", ""),
             parent=cw,
         )
@@ -2930,6 +3184,7 @@ class MainWindow(QMainWindow):
 
         color_changed = False
         if ui_color:
+            LOOK.set("tv_accent", True)
             old = current_palette()
             if apply_ui_accent(ui_color):
                 # Live-paint the whole interface (panels, buttons, borders, HUD)
@@ -3009,6 +3264,8 @@ class MainWindow(QMainWindow):
         self._fit_popup(ov)
         ov.show()
         ov.raise_()
+        from gui.fx import enter_panel
+        enter_panel(ov)
 
     def _fit_popup(self, ov) -> None:
         cw = self.centralWidget()
@@ -3027,6 +3284,32 @@ class MainWindow(QMainWindow):
         ov.setGeometry((cw.width() - w) // 2, top + max(0, (bottom - top - h) // 2), w, h)
 
     # ── Audio devices ────────────────────────────────────────────────────────
+
+    def _open_shelf(self):
+        from gui.file_shelf import FileShelf
+        from gui.sheets import Sheet
+        self._close_setup()
+        panel = Sheet(self,"File del notch","plus",530)
+        shelf=FileShelf()
+        shelf.setMinimumHeight(260)
+        panel.box.addWidget(shelf)
+        panel.exec()
+        panel.deleteLater()
+
+    def _open_speakers(self):
+        from gui.speakers import Speakers
+        from core import inputlock
+        if inputlock.held() or getattr(self,"_speaker_panel_open",False):
+            return
+        self._close_setup()
+        panel=Speakers(self)
+        self._speaker_panel_open=True
+        try:
+            panel.exec()
+        finally:
+            self._speaker_panel_open=False
+            panel.cleanup()
+            panel.deleteLater()
 
     def _open_audio_devices(self):
         ov = AudioDeviceOverlay(parent=self.centralWidget())
@@ -3089,6 +3372,7 @@ class MainWindow(QMainWindow):
         ov.answered.connect(self._on_confirm_answered)
         self._centre_overlay(ov)
         self._confirm_overlay = ov
+        self._request_text = title + "\n" + detail
 
     def _hide_confirm_banner(self):
         ov = getattr(self, "_confirm_overlay", None)
@@ -3096,6 +3380,7 @@ class MainWindow(QMainWindow):
             ov.hide()
             ov.deleteLater()
             self._confirm_overlay = None
+            self._request_text = ""
 
     def _on_confirm_answered(self, accepted: bool):
         # Tear the banner down first: core.confirm.resolve() may be about to
@@ -3170,16 +3455,18 @@ class MainWindow(QMainWindow):
         self._style_mute_btn()
         if muted:
             self._apply_state("MUTED")
-            self._log.append_log("SYS: Microphone muted." + (f" {note}" if note else ""))
+            self._log.append_log("SYS: Microfono PC spento. Stanza resta indipendente." + (f" {note}" if note else ""))
         else:
             self._apply_state("LISTENING")
-            self._log.append_log("SYS: Microphone active." + (f" {note}" if note else ""))
+            self._log.append_log("SYS: Microfono PC attivo." + (f" {note}" if note else ""))
 
     def _style_mute_btn(self):
-        if self._muted:
-            self._mute_btn.set_look("mic_off", "MIC MUTED", "MUTED_C")
-        else:
-            self._mute_btn.set_look("mic", "MIC ACTIVE", "GREEN")
+        state = "spento" if self._muted else "attivo"
+        action = "Attiva" if self._muted else "Disattiva"
+        self._mute_btn.setText("PC off" if self._muted else "PC")
+        self._mute_btn.set_look("mic_off" if self._muted else "mic",
+                                f"Microfono PC {state}", "MUTED_C" if self._muted else "GREEN")
+        self._mute_btn.setToolTip(f"{action} il microfono del PC [F4]. Stanza resta indipendente.")
         self._refresh_status_strip()
 
     def _send(self):

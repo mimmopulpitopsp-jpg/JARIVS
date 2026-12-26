@@ -1,0 +1,25 @@
+name = "jarvis-agenda-f94533b0"
+main = "worker.js"
+compatibility_date = "2026-01-10"
+workers_dev = true
+preview_urls = false
+
+[build]
+command = "node build.mjs"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[services]]
+binding = "ASSISTANT"
+service = "jarvis"
+entrypoint = "Assistant"
+
+[[durable_objects.bindings]]
+name = "AGENDA"
+class_name = "Agenda"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Agenda"]

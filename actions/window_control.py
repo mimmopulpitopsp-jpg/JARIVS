@@ -118,7 +118,7 @@ def _frame_margins(hwnd) -> tuple[int, int, int, int]:
 
 
 def _monitors() -> list[tuple[int, int, int, int]]:
-    """Work areas (without the taskbar) of every monitor, left to right."""
+    """Work areas (without the taskbar) primary first, then left to right."""
     found = []
     proc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HMONITOR, wintypes.HDC,
                               ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
@@ -128,10 +128,10 @@ def _monitors() -> list[tuple[int, int, int, int]]:
         info.cbSize = ctypes.sizeof(_MONITORINFO)
         if _user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
             w = info.rcWork
-            found.append((w.left, w.top, w.right, w.bottom))
+            found.append((not (info.dwFlags & 1), w.left, w.top, w.right, w.bottom))
         return True
     _user32.EnumDisplayMonitors(None, None, proc(visit), 0)
-    return sorted(found, key=lambda r: (r[0], r[1]))
+    return [r[1:] for r in sorted(found)]
 
 
 def _work_area(hwnd) -> tuple[int, int, int, int]:
@@ -203,14 +203,16 @@ def _win_do(action: str, hwnd, monitor: str = "") -> tuple[bool, str]:
             return False, "there is only one monitor"
         here = _monitor_index(hwnd, monitors)
         want = str(monitor or "next").strip().lower()
-        if want in ("next", "other", "second", ""):
+        if want in ("next", "other", ""):
             target = (here + 1) % len(monitors)
         elif want in ("previous", "prev"):
             target = (here - 1) % len(monitors)
+        elif want in ("tv", "second", "secondo"):
+            target = 1
         elif want.isdigit() and 1 <= int(want) <= len(monitors):
             target = int(want) - 1
         else:
-            return False, f"there is no monitor '{monitor}' (this computer has {len(monitors)}, numbered left to right)"
+            return False, f"there is no monitor '{monitor}' (this computer has {len(monitors)}, primary first)"
         if target == here:
             return True, f"already on monitor {here + 1}"
         was_max = bool(_user32.IsZoomed(hwnd))
@@ -448,7 +450,7 @@ TOOL = {
     "description": (
         "An application's WINDOWS, by the app's name: minimize, maximize, restore, "
         "snap_left / snap_right (half the screen), focus (bring to the front), "
-        "move_to_monitor (monitor: 'next', 'previous' or a number, left to right), "
+        "move_to_monitor (monitor: 'next', 'previous' or a number, primary first, 2 for TV), "
         "list (what is open). Also volume: ONE app's own sound (value 0-100, 'mute', "
         "'unmute') - 'turn Spotify down', 'mute Discord'; the whole computer's volume is "
         "computer_settings. And close_others: close every open app except those in "

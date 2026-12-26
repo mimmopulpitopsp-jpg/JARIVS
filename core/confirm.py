@@ -61,6 +61,7 @@ class _Pending:
     # (plugins/screen_agent) is released at once.
     report:    Optional[Callable[[str], None]] = None
     on_cancel: Optional[Callable[[], None]] = None
+    hud_only: bool = False
 
 
 _pending: Optional[_Pending] = None
@@ -100,7 +101,7 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
             report: Optional[Callable[[str], None]] = None,
             on_cancel: Optional[Callable[[], None]] = None,
             always: Optional[Callable[[], None]] = None,
-            on_behalf: bool = False) -> str:
+            on_behalf: bool = False, hud_only: bool = False) -> str:
     """Park an irreversible action behind the on-screen gate.
 
     `report(result)` receives what `run` returned once it ran; `on_cancel()`
@@ -123,7 +124,7 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
     with _lock:
         _pending = _Pending(key=key, title=title, detail=detail,
                             run=run, at=time.monotonic(),
-                            report=report, on_cancel=on_cancel)
+                            report=report, on_cancel=on_cancel, hud_only=hud_only)
 
     try:
         _show_cb(title, detail)
@@ -134,6 +135,8 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
         return f"Could not ask for confirmation: {e}. Nothing was done."
 
     _log(f"SYS: Awaiting confirmation — {title}")
+    if hud_only:
+        return f"[CONFIRMATION_PENDING] {title}. Conferma sul PC oppure annulla."
     return (
         f"[CONFIRMATION_PENDING] I have put a confirmation on screen for: {title}. "
         f"You can tell the user that they can confirm or cancel it by saying "
@@ -143,7 +146,7 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
     )
 
 
-def resolve(accepted: bool) -> None:
+def resolve(accepted: bool, *, from_voice: bool = False) -> None:
     """Called by the UI when the user presses CONFIRM or CANCEL.
 
     Runs the stored callable on a worker thread — this is invoked from the Qt
@@ -152,6 +155,8 @@ def resolve(accepted: bool) -> None:
     global _pending
 
     with _lock:
+        if from_voice and accepted and _pending and _pending.hud_only:
+            return
         p, _pending = _pending, None
 
     if _hide_cb:
@@ -184,6 +189,8 @@ def resolve(accepted: bool) -> None:
 
     threading.Thread(target=_worker, daemon=True,
                      name=f"confirm-{p.key}").start()
+
+
 
 
 def pending_title() -> str:
@@ -266,6 +273,9 @@ def voice_answer(text: str) -> Optional[bool]:
         if answer == phrase or answer.startswith(phrase + " ") or (
             " " + phrase + " " in " " + answer + " "
         ):
-            resolve(True)
+            with _lock:
+                if _pending and _pending.hud_only:
+                    return None
+            resolve(True, from_voice=True)
             return True
     return None

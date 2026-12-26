@@ -8,6 +8,13 @@ import threading
 import time
 
 from core import confirm, gemini
+from plugins._discord_core import (
+    activate_window as _activate_window,
+    focus_discord as _focus_discord,
+    open_conversation as _open_conversation,
+    paste_text as _paste_text,
+    schedule_draft_clear as _schedule_draft_clear,
+)
 
 PLUGIN = {
     "name": "discord_messenger",
@@ -35,121 +42,6 @@ PLUGIN = {
 _busy_lock = threading.Lock()
 _busy = False
 _MAX_MESSAGE_CHARS = 2000
-
-
-def _active_discord_window(pygetwindow):
-    if platform.system() == "Windows":
-        try:
-            import win32gui
-            hwnd = win32gui.GetForegroundWindow()
-            title = win32gui.GetWindowText(hwnd) or ""
-            if "discord" in title.lower():
-                for window in pygetwindow.getAllWindows():
-                    if getattr(window, "_hWnd", None) == hwnd:
-                        return window
-        except Exception:
-            pass
-    window = pygetwindow.getActiveWindow()
-    if window is not None and "discord" in str(window.title or "").lower():
-        return window
-    return None
-
-
-def _open_conversation(pyautogui, pyperclip, pygetwindow, destination: str) -> bool:
-    """Open a DM/channel with Discord's Quick Switcher and leave the input box."""
-    pyautogui.hotkey("ctrl", "k")
-    time.sleep(0.6)
-    _paste_text(pyautogui, pyperclip, destination)
-    time.sleep(1.2)
-    pyautogui.press("enter")
-    time.sleep(1.0)
-    return _active_discord_window(pygetwindow) is not None
-
-
-def _focus_discord(pygetwindow):
-    import os
-
-    matches = [
-        window for window in pygetwindow.getAllWindows()
-        if "discord" in str(window.title or "").lower()
-    ]
-    window = max(matches, key=lambda item: item.width * item.height) if matches else None
-    if window is None:
-        if platform.system() != "Windows":
-            return None
-        try:
-            os.startfile("discord://")
-        except OSError:
-            return None
-        for _ in range(12):
-            time.sleep(1)
-            matches = [
-                candidate for candidate in pygetwindow.getAllWindows()
-                if "discord" in str(candidate.title or "").lower()
-            ]
-            if matches:
-                window = matches[0]
-                break
-    if window is None:
-        return None
-    try:
-        if window.isMinimized:
-            window.restore()
-        window.activate()
-        time.sleep(0.5)
-        return _active_discord_window(pygetwindow)
-    except Exception as exc:
-        print(f"[DiscordMessenger] Could not focus Discord: {exc}")
-        return None
-
-
-def _paste_text(pyautogui, pyperclip, text: str) -> None:
-    old_clipboard = None
-    try:
-        old_clipboard = pyperclip.paste()
-    except Exception:
-        pass
-    try:
-        pyperclip.copy(text)
-        pyautogui.hotkey("ctrl", "v")
-        time.sleep(0.2)
-    finally:
-        if old_clipboard is not None:
-            try:
-                pyperclip.copy(old_clipboard)
-            except Exception as exc:
-                print(f"[DiscordMessenger] Could not restore clipboard: {exc}")
-
-
-def _activate_window(window, pygetwindow) -> bool:
-    try:
-        if window.isMinimized:
-            window.restore()
-        window.activate()
-        time.sleep(0.3)
-    except Exception as exc:
-        print(f"[DiscordMessenger] Could not restore Discord: {exc}")
-        return False
-    return _active_discord_window(pygetwindow) is not None
-
-
-def _clear_draft_if_active(pygetwindow, pyautogui) -> None:
-    try:
-        if _active_discord_window(pygetwindow) is None:
-            return
-        pyautogui.hotkey("ctrl", "a")
-        pyautogui.press("backspace")
-    except Exception as exc:
-        print(f"[DiscordMessenger] Could not clear the unsent draft: {exc}")
-
-
-def _schedule_draft_clear(pygetwindow, pyautogui) -> None:
-    threading.Thread(
-        target=_clear_draft_if_active,
-        args=(pygetwindow, pyautogui),
-        daemon=True,
-        name="discord-draft-cleanup",
-    ).start()
 
 
 def _parse_request(request: str) -> dict:

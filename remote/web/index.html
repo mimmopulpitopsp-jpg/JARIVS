@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>JARVIS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#00060a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%2300d4ff' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23d8f8ff'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Outfit;font-weight:400;src:url(fonts/Outfit_400Regular.ttf)}
+@font-face{font-family:Outfit;font-weight:500;src:url(fonts/Outfit_500Medium.ttf)}
+@font-face{font-family:Outfit;font-weight:600;src:url(fonts/Outfit_600SemiBold.ttf)}
+:root{
+  --bg:#00060a;--panel:#010d14;--border:#0d3347;--pri:#00d4ff;--pri-dim:#007a99;--text:#8ffcff;--text-med:#5ab8cc;--text-dim:#3a8a9a;
+  --white:#d8f8ff;--amb:#ffb547;--green:#00ff88;--red:#ff3355;--acc2:#ffcc00;
+  --glass-top:rgba(120,150,176,.17);--glass-mid:rgba(12,26,44,.56);--glass-bot:rgba(2,10,22,.66);
+  --edge:rgba(255,255,255,.17);--spring:cubic-bezier(.34,1.45,.5,1);
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--white);font-family:Outfit,"Segoe UI",system-ui,sans-serif;font-size:15px;overflow:hidden}
+button,input{font:inherit;color:inherit}
+
+/* sfondo liquido: macchie di luce che il vetro rifrange */
+.liquid{position:fixed;inset:0;overflow:hidden;z-index:0;background:radial-gradient(120% 90% at 50% 0%,#021622 0%,var(--bg) 60%)}
+.liquid i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:drift 26s ease-in-out infinite alternate}
+.liquid i:nth-child(1){width:55vmax;height:55vmax;left:-15vmax;top:-18vmax;background:radial-gradient(circle,rgba(0,212,255,.42),transparent 65%)}
+.liquid i:nth-child(2){width:42vmax;height:42vmax;right:-14vmax;bottom:-12vmax;background:radial-gradient(circle,rgba(0,122,153,.5),transparent 65%);animation-duration:32s;animation-delay:-9s}
+.liquid i:nth-child(3){width:26vmax;height:26vmax;left:40%;top:48%;background:radial-gradient(circle,rgba(255,181,71,.16),transparent 65%);animation-duration:38s;animation-delay:-17s}
+@keyframes drift{to{transform:translate3d(9vmax,6vmax,0) scale(1.18)}}
+.grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.5;background:repeating-linear-gradient(0deg,rgba(0,212,255,.025) 0 1px,transparent 1px 4px)}
+
+/* vetro liquido */
+.glass{position:relative;border-radius:22px;border:1px solid var(--edge);
+  background:linear-gradient(180deg,var(--glass-top) 0%,var(--glass-mid) 15%,var(--glass-bot) 100%);
+  -webkit-backdrop-filter:blur(24px) saturate(165%);backdrop-filter:blur(24px) saturate(165%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.30),inset 0 -1px 0 rgba(0,212,255,.12),inset 0 0 28px rgba(0,212,255,.04),0 22px 60px rgba(0,0,0,.55),0 0 46px rgba(0,212,255,.06)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(120% 60% at 12% -8%,rgba(255,255,255,.20),transparent 52%),linear-gradient(115deg,transparent 40%,rgba(255,255,255,.05) 50%,transparent 60%)}
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:10px 18px;cursor:pointer;
+  background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.04));box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 6px 18px rgba(0,0,0,.35);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:transform .35s var(--spring),border-color .2s,background .2s,box-shadow .2s}
+.btn:hover{border-color:rgba(0,212,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 22px rgba(0,212,255,.18)}
+.btn:active{transform:scale(.95)}
+.btn.on{border-color:var(--pri);background:linear-gradient(180deg,rgba(0,212,255,.38),rgba(0,212,255,.1))}
+.btn.warn.on{border-color:var(--red);background:linear-gradient(180deg,rgba(255,51,85,.4),rgba(255,51,85,.1))}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.btn svg{width:18px;height:18px;flex:none}
+
+/* schermate */
+.screen{position:fixed;inset:0;z-index:2;display:none;padding:calc(var(--safe-t) + 14px) 14px calc(var(--safe-b) + 14px)}
+.screen.show{display:flex}
+.screen.enter{animation:enter .7s cubic-bezier(.2,.7,.2,1) both}
+@keyframes enter{from{opacity:0;filter:blur(10px);transform:scale(.985)}to{opacity:1;filter:none;transform:none}}
+canvas.bgc{position:absolute;inset:0;width:100%;height:100%}
+
+/* login */
+#login,#power{align-items:center;justify-content:center;flex-direction:column}
+.card{width:min(420px,100%);padding:30px 28px 26px;text-align:center}
+.card h1{margin:6px 0 4px;font-weight:600;font-size:26px;letter-spacing:.34em;padding-left:.34em;color:var(--white)}
+.card p{margin:0 0 20px;color:var(--text-med)}
+.field{position:relative;margin-bottom:14px}
+.field input{width:100%;padding:14px 16px;border-radius:16px;border:1px solid rgba(0,212,255,.35);background:rgba(0,0,0,.34);color:#fff;font-size:17px;letter-spacing:.14em;text-align:center;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.45);transition:border-color .2s,box-shadow .2s}
+.field input:focus{border-color:var(--pri);box-shadow:inset 0 2px 8px rgba(0,0,0,.45),0 0 0 4px rgba(0,212,255,.12)}
+.field input::placeholder{letter-spacing:.04em;color:var(--text-dim)}
+.err{min-height:20px;margin:0 0 10px;color:var(--red);font-size:14px}
+.card .btn.go{width:100%;padding:14px;font-weight:600;letter-spacing:.08em}
+.shake{animation:shake .45s}
+@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.mark{width:74px;height:74px;margin:0 auto 6px}
+
+/* accensione */
+.pw{width:min(440px,100%);padding:26px 24px;text-align:center}
+.pw h2{margin:14px 0 2px;font-weight:600;font-size:22px}
+.pw .sub{color:var(--text-med);margin:0 0 18px;min-height:22px}
+.power{position:relative;width:132px;height:132px;margin:4px auto 0;border-radius:50%;border:1px solid var(--edge);cursor:pointer;display:grid;place-items:center;
+  background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.35),rgba(0,212,255,.12) 38%,rgba(2,10,22,.7) 75%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.4),inset 0 -10px 24px rgba(0,212,255,.18),0 18px 40px rgba(0,0,0,.55),0 0 50px rgba(0,212,255,.16);transition:transform .4s var(--spring),box-shadow .4s}
+.power:hover{transform:scale(1.04)}.power:active{transform:scale(.94)}
+.power svg{width:50px;height:50px;stroke:var(--white);filter:drop-shadow(0 0 8px rgba(0,212,255,.8))}
+.power.busy{cursor:default;animation:breathe 2.4s ease-in-out infinite}
+.power.busy::after{content:"";position:absolute;inset:-8px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 70%,var(--pri));-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:spin 1.6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes breathe{50%{transform:scale(1.035);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 18px 40px rgba(0,0,0,.55),0 0 80px rgba(0,212,255,.34)}}
+.steps{list-style:none;margin:20px 0 0;padding:0;text-align:left;display:grid;gap:8px}
+.steps li{display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:var(--text-dim);transition:all .5s}
+.steps li i{width:10px;height:10px;border-radius:50%;border:1.5px solid currentColor;flex:none;transition:all .4s}
+.steps li.act{color:var(--white);border-color:rgba(0,212,255,.4);background:rgba(0,212,255,.08)}
+.steps li.act i{background:var(--pri);border-color:var(--pri);box-shadow:0 0 12px var(--pri);animation:blink 1s ease-in-out infinite}
+.steps li.done{color:var(--green);border-color:rgba(0,255,136,.22)}
+.steps li.done i{background:var(--green);border-color:var(--green)}
+@keyframes blink{50%{opacity:.35}}
+.hint{margin:14px 0 0;color:var(--amb);font-size:13.5px;min-height:18px}
+.link{background:none;border:0;color:var(--text-med);cursor:pointer;text-decoration:underline;text-underline-offset:3px;margin-top:12px}
+
+/* dashboard */
+#dash{flex-direction:column;gap:12px}
+.top{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-radius:20px;flex:none}
+.top .brand{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:.3em}
+.top .brand svg{width:30px;height:30px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);font-size:12.5px;letter-spacing:.14em;color:var(--text);background:rgba(0,0,0,.25)}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--pri);box-shadow:0 0 10px var(--pri);transition:background .4s,box-shadow .4s}
+.chip.speaking i{background:var(--amb);box-shadow:0 0 12px var(--amb)}.chip.speaking{color:var(--amb)}
+.chip.listening i{background:var(--green);box-shadow:0 0 12px var(--green)}.chip.listening{color:var(--green)}
+.chip.thinking i{background:var(--acc2);box-shadow:0 0 12px var(--acc2)}.chip.thinking{color:var(--acc2)}
+.chip.muted i{background:var(--red);box-shadow:0 0 12px var(--red)}.chip.muted{color:var(--red)}
+.chip.off i{background:var(--text-dim);box-shadow:none}.chip.off{color:var(--text-dim)}
+.spacer{flex:1}
+.meters{display:flex;gap:14px;color:var(--text-med);font-size:13px}.meters b{color:var(--white);font-weight:500;margin-left:4px}
+.main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:12px}
+.stage{position:relative;overflow:hidden;min-height:0}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.styles{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;padding:5px;border-radius:999px;border:1px solid var(--edge);background:rgba(2,10,22,.5);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 10px 30px rgba(0,0,0,.45);max-width:calc(100% - 20px);overflow-x:auto}
+.styles button{border:0;background:transparent;border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--text-med);font-size:13px;letter-spacing:.1em;white-space:nowrap;transition:background .25s,color .25s,transform .3s var(--spring)}
+.styles button:hover{color:var(--white)}
+.styles button.on{color:#00131a;background:linear-gradient(180deg,#9cf1ff,var(--pri));box-shadow:0 0 18px rgba(0,212,255,.5);font-weight:600}
+.styles button:active{transform:scale(.94)}
+.side{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.acts{display:flex;gap:8px;padding:12px;flex:none;flex-wrap:wrap}
+.acts .btn{padding:8px 14px;font-size:13.5px}
+.log{flex:1;min-height:0;overflow-y:auto;padding:4px 14px 10px;display:flex;flex-direction:column;gap:9px;scrollbar-width:thin;scrollbar-color:rgba(0,212,255,.3) transparent}
+.msg{max-width:88%;padding:10px 14px;border-radius:18px 18px 18px 6px;border:1px solid rgba(255,255,255,.1);background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.03));line-height:1.42;overflow-wrap:anywhere;white-space:pre-wrap;animation:pop .45s var(--spring) both}
+.msg.you{align-self:flex-end;border-radius:18px 18px 6px 18px;border-color:rgba(0,212,255,.35);background:linear-gradient(180deg,rgba(0,212,255,.28),rgba(0,212,255,.08))}
+.msg.sys{align-self:center;max-width:100%;background:none;border:0;color:var(--text-dim);font-size:12.5px;padding:0 6px;letter-spacing:.04em}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.96)}}
+.empty{margin:auto;color:var(--text-dim);text-align:center;padding:20px}
+.send{display:flex;gap:8px;padding:10px 12px calc(10px + var(--safe-b) * 0);flex:none;border-top:1px solid rgba(255,255,255,.08)}
+.send input{flex:1;min-width:0;padding:12px 16px;border-radius:999px;border:1px solid rgba(0,212,255,.3);background:rgba(0,0,0,.32);font-size:16px;box-shadow:inset 0 2px 8px rgba(0,0,0,.4)}
+.send input:focus{border-color:var(--pri)}
+.send .btn{padding:0;width:46px;height:46px;flex:none}
+.send .btn.send-go{background:linear-gradient(180deg,#8defff,var(--pri));color:#00131a;border-color:transparent}
+.send .btn.rec{border-color:var(--red);animation:blink 1s infinite}
+.offline{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:5;background:rgba(0,6,10,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:inherit;color:var(--amb);letter-spacing:.14em}
+.offline.show{display:flex}
+
+@media (max-width:900px){
+  .main{grid-template-columns:1fr;grid-template-rows:minmax(190px,40%) minmax(0,1fr)}
+  .meters{display:none}.top .brand span{letter-spacing:.22em}
+  .acts{padding:10px}
+}
+@media (max-width:480px){.styles button{padding:7px 10px;font-size:12px}.top{padding:8px 10px 8px 12px}}
+@media (prefers-reduced-motion:reduce){.liquid i,.screen.enter,.msg,.power.busy{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="liquid"><i></i><i></i><i></i></div><div class="grain"></div>
+
+<!-- ACCESSO -->
+<section class="screen" id="login">
+  <canvas class="bgc" id="bg-login"></canvas>
+  <div class="glass card" id="loginCard">
+    <svg class="mark" viewBox="0 0 74 74" fill="none"><circle cx="37" cy="37" r="30" stroke="#00d4ff" stroke-width="2" stroke-dasharray="40 10" opacity=".9"><animateTransform attributeName="transform" type="rotate" from="0 37 37" to="360 37 37" dur="14s" repeatCount="indefinite"/></circle><circle cx="37" cy="37" r="21" stroke="#ffb547" stroke-width="1.5" stroke-dasharray="14 18" opacity=".8"><animateTransform attributeName="transform" type="rotate" from="360 37 37" to="0 37 37" dur="9s" repeatCount="indefinite"/></circle><circle cx="37" cy="37" r="7" fill="#d8f8ff"/><circle cx="37" cy="37" r="12" stroke="#00d4ff" stroke-opacity=".5"/></svg>
+    <h1>JARVIS</h1>
+    <p>Accesso remoto</p>
+    <div class="field"><input id="pw" type="password" autocomplete="current-password" placeholder="Password" enterkeyhint="go" autocapitalize="characters" spellcheck="false"></div>
+    <div class="err" id="loginErr" role="alert"></div>
+    <button class="btn go on" id="loginGo">Entra</button>
+  </div>
+</section>
+
+<!-- ACCENSIONE DEL PC -->
+<section class="screen" id="power">
+  <canvas class="bgc" id="bg-power"></canvas>
+  <div class="glass pw">
+    <div class="power" id="powerBtn" role="button" tabindex="0" aria-label="Accendi il PC">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg>
+    </div>
+    <h2 id="pwTitle">Il PC è spento</h2>
+    <p class="sub" id="pwSub">Premi per accenderlo. Jarvis si collega da solo.</p>
+    <ul class="steps" id="steps">
+      <li data-k="0"><i></i>Segnale di accensione inviato</li>
+      <li data-k="1"><i></i>PC acceso e Windows pronto</li>
+      <li data-k="2"><i></i>Jarvis avviato</li>
+      <li data-k="3"><i></i>Collegamento</li>
+    </ul>
+    <p class="hint" id="pwHint"></p>
+    <button class="link" id="pwOut">Esci</button>
+  </div>
+</section>
+
+<!-- DASHBOARD -->
+<section class="screen" id="dash">
+  <div class="glass top">
+    <div class="brand"><svg viewBox="0 0 30 30" fill="none"><circle cx="15" cy="15" r="12" stroke="#00d4ff" stroke-width="1.6" stroke-dasharray="18 5"/><circle cx="15" cy="15" r="4" fill="#d8f8ff"/></svg><span>JARVIS</span></div>
+    <span class="chip off" id="chip"><i></i><em id="chipTxt" style="font-style:normal">IN ATTESA</em></span>
+    <div class="spacer"></div>
+    <div class="meters"><span>CPU<b id="cpu">--</b></span><span>MEM<b id="mem">--</b></span></div>
+    <button class="btn" id="out" title="Esci" aria-label="Esci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4"/><path d="M16 8l4 4-4 4M20 12H9"/></svg></button>
+  </div>
+  <div class="main">
+    <div class="glass stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div class="styles" id="styles" role="tablist">
+        <button data-s="arc">ARC</button><button data-s="palla">PALLA</button><button data-s="sfera">SFERA</button><button data-s="vortice">VORTICE</button><button data-s="umano">UMANO</button>
+      </div>
+      <div class="offline" id="offline">CONNESSIONE PERSA… RICONNESSIONE</div>
+    </div>
+    <div class="glass side">
+      <div class="acts">
+        <button class="btn" id="aStop"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Ferma</button>
+        <button class="btn warn" id="aMute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Muto</span></button>
+      </div>
+      <div class="log" id="log"><div class="empty" id="empty">Scrivi o detta un comando a Jarvis.</div></div>
+      <div class="send">
+        <button class="btn" id="mic" aria-label="Detta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <input id="msg" placeholder="Scrivi a Jarvis" autocomplete="off" enterkeyhint="send">
+        <button class="btn send-go" id="go" aria-label="Invia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ───────────── rete ───────────── */
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {credentials: "same-origin"} : {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && path !== "/api/login") { goLogin(); throw new Error("non autorizzato"); }
+  return Object.assign(j, {_status: r.status});
+}
+
+/* ───────────── schermate ───────────── */
+let screen = "";
+function show(name) {
+  if (screen === name) return;
+  screen = name;
+  for (const s of document.querySelectorAll(".screen")) { s.classList.remove("show", "enter"); }
+  const el = $("#" + name); el.classList.add("show"); if (!RM) { void el.offsetWidth; el.classList.add("enter"); }
+  sizeAll();
+}
+function goLogin() { stopStream(); stopPoll(); show("login"); $("#pw").value = ""; setTimeout(() => $("#pw").focus(), 120); }
+
+/* ───────────── login ───────────── */
+async function doLogin() {
+  const pw = $("#pw").value; if (!pw) return;
+  const btn = $("#loginGo"); btn.disabled = true; $("#loginErr").textContent = "";
+  try {
+    const r = await api("/api/login", {password: pw});
+    if (r.ok) { await enter(); }
+    else {
+      $("#loginErr").textContent = r.error || "Password sbagliata.";
+      const c = $("#loginCard"); c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake");
+      $("#pw").select();
+    }
+  } catch (e) { $("#loginErr").textContent = "Server non raggiungibile."; }
+  btn.disabled = false;
+}
+$("#loginGo").onclick = doLogin;
+$("#pw").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+async function logout() { try { await api("/api/logout", {}); } catch (e) {} goLogin(); }
+$("#out").onclick = logout; $("#pwOut").onclick = logout;
+
+/* ───────────── accensione del PC ───────────── */
+let pollTimer = null, wakeAsked = 0;
+function stopPoll() { clearTimeout(pollTimer); pollTimer = null; }
+async function enter() {
+  stopPoll();
+  let st; try { st = await api("/api/pc"); } catch (e) { return; }
+  if (st.mode === "direct" || st.stage === "ready") return openDash();
+  show("power"); pollPc(true);
+}
+async function pollPc(first) {
+  stopPoll();
+  let st; try { st = await api("/api/pc"); } catch (e) { return; }
+  if (st.stage === "ready") { paintSteps(3, true); $("#pwTitle").textContent = "Jarvis è pronto"; $("#pwSub").textContent = "Collegamento…"; await sleep(650); return openDash(); }
+  const busy = st.stage !== "off" || (Date.now() - wakeAsked < 12000);
+  const idx = st.stage === "jarvis" ? 2 : st.stage === "waking" ? 1 : (busy ? 1 : -1);
+  paintSteps(idx, busy);
+  const b = $("#powerBtn"); b.classList.toggle("busy", busy);
+  $("#pwTitle").textContent = st.stage === "jarvis" ? "Avvio di Jarvis…" : busy ? "Accensione in corso…" : "Il PC è spento";
+  const s = st.since_wake;
+  $("#pwSub").textContent = busy ? (s != null ? `Sono passati ${s} secondi.` : "Ci vuole circa un minuto.") : "Premi per accenderlo. Jarvis si collega da solo.";
+  $("#pwHint").textContent = (st.stage === "waking" && s > 120) ? "Il PC non risponde. Controlla che sia collegato al cavo di rete e che l'accensione da rete sia attiva." : (st.stage === "jarvis" && s > 150 ? "Windows è acceso ma Jarvis non parte: controlla l'accesso automatico." : "");
+  pollTimer = setTimeout(pollPc, 2000);
+}
+function paintSteps(idx, busy) {
+  document.querySelectorAll("#steps li").forEach((li, i) => {
+    li.classList.toggle("done", i < idx); li.classList.toggle("act", busy && i === idx);
+  });
+}
+async function wakePc() {
+  if ($("#powerBtn").classList.contains("busy")) return;
+  wakeAsked = Date.now(); $("#powerBtn").classList.add("busy"); $("#pwTitle").textContent = "Invio il segnale…";
+  try { await api("/api/wake", {}); } catch (e) {}
+  pollPc();
+}
+$("#powerBtn").onclick = wakePc;
+$("#powerBtn").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); wakePc(); } });
+
+/* ───────────── dashboard: flusso da Jarvis ───────────── */
+const S = {state: "IDLE", speaking: false, muted: false, amp: 0, cpu: 0, mem: 0, name: "J.A.R.V.I.S",
+           style: "arc", accent: "#00d4ff", voice: "", wake: false, memory_count: 0, memory_revision: ""};
+let es = null, retry = 0, lastId = 0, closedByUs = false, curEpoch = null;
+function openDash() {
+  show("dash"); $("#log").querySelectorAll(".msg").forEach(n => n.remove()); $("#empty").style.display = ""; lastId = 0; curEpoch = null; introT0 = performance.now();
+  startStream();
+}
+function stopStream() { closedByUs = true; if (es) { es.close(); es = null; } }
+function startStream() {
+  closedByUs = false; if (es) es.close();
+  es = new EventSource("/api/stream?last=" + lastId);
+  es.onopen = () => { retry = 0; $("#offline").classList.remove("show"); };
+  es.addEventListener("state", e => { const m = JSON.parse(e.data); if (curEpoch && m.epoch && curEpoch !== m.epoch) lastId = 0; curEpoch = m.epoch || curEpoch; Object.assign(S, m); paintState(); });
+  es.addEventListener("log", e => { const m = JSON.parse(e.data); if (m.id > lastId) { lastId = m.id; addMsg(m.kind, m.text); } });
+  es.onerror = async () => {
+    if (closedByUs) return;
+    es.close(); es = null; $("#offline").classList.add("show"); retry++;
+    const sess = await fetch("/api/session", {credentials: "same-origin"}).then(r => r.json()).catch(() => null);
+    if (sess && !sess.authed) return goLogin();
+    if (retry >= 3) { $("#offline").classList.remove("show"); return enter(); }   // il PC si è spento o riavviato: torna alla schermata di accensione
+    setTimeout(() => { if (screen === "dash") startStream(); }, 1200 * retry);
+  };
+}
+function paintState() {
+  const chip = $("#chip"); let cls = "off", txt = "IN ATTESA";
+  if (S.muted) { cls = "muted"; txt = "MUTO"; }
+  else if (S.speaking) { cls = "speaking"; txt = "PARLA"; }
+  else if (/THINK|PROCESS/.test(S.state)) { cls = "thinking"; txt = "PENSA"; }
+  else if (S.state === "LISTENING") { cls = "listening"; txt = "ASCOLTA"; }
+  else if (S.state && S.state !== "INITIALISING") { cls = ""; txt = "PRONTO"; }
+  chip.className = "chip " + cls; $("#chipTxt").textContent = txt;
+  $("#cpu").textContent = S.cpu ? Math.round(S.cpu) + "%" : "--"; $("#mem").textContent = S.mem ? Math.round(S.mem) + "%" : "--";
+  $("#aMute").classList.toggle("on", !!S.muted); $("#aMute span").textContent = S.muted ? "Riattiva" : "Muto";
+  if (S.style && STYLES[S.style]) setStyle(S.style);
+  if (/^#[0-9a-f]{6}$/i.test(S.accent || "")) {
+    document.documentElement.style.setProperty("--pri", S.accent);
+  }
+  document.title = S.name ? `${S.name} — REMOTO` : "JARVIS — REMOTO";
+}
+function addMsg(kind, text) {
+  $("#empty").style.display = "none";
+  const log = $("#log"), near = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+  const d = document.createElement("div"); d.className = "msg " + (kind === "you" ? "you" : kind === "sys" ? "sys" : ""); d.textContent = text;
+  log.appendChild(d); while (log.querySelectorAll(".msg").length > 120) log.querySelector(".msg").remove();
+  if (near) log.scrollTo({top: log.scrollHeight, behavior: RM ? "auto" : "smooth"});
+}
+async function say(text) { text = (text || "").trim(); if (!text) return; try { await api("/api/say", {text}); } catch (e) {} }
+function send() { const i = $("#msg"); const t = i.value; i.value = ""; say(t); }
+$("#go").onclick = send; $("#msg").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+$("#aStop").onclick = () => api("/api/action", {name: "stop"}).catch(() => {});
+$("#aMute").onclick = () => api("/api/action", {name: S.muted ? "unmute" : "mute"}).catch(() => {});
+/* dettatura */
+(function () {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $("#mic");
+  if (!SR) { mic.style.display = "none"; return; }
+  let rec = null;
+  mic.onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = "it-IT"; rec.interimResults = true; rec.continuous = false;
+    mic.classList.add("rec");
+    rec.onresult = e => { const t = Array.from(e.results).map(r => r[0].transcript).join(" "); $("#msg").value = t; if (e.results[e.results.length - 1].isFinal) { send(); } };
+    rec.onend = () => { mic.classList.remove("rec"); rec = null; };
+    rec.onerror = () => { mic.classList.remove("rec"); rec = null; };
+    rec.start();
+  };
+})();
+
+/* ───────────── i personaggi (stessi stili di Jarvis sul PC) ───────────── */
+const PRI = [0, 212, 255], AMB = [255, 181, 71], GRN = [0, 255, 136], YEL = [255, 204, 0], WHT = [216, 248, 255], GOLD = [255, 174, 40], CY2 = [190, 245, 255], RED = [255, 51, 85];
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a))})`;
+const TAU = Math.PI * 2, D2R = Math.PI / 180;
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const gauss = r => { let u = 0, v = 0; while (!u) u = r(); v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); };
+const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+let introT0 = 0;
+
+function arcPath(c, cx, cy, rad, startDeg, spanDeg) { c.beginPath(); c.arc(cx, cy, rad, -startDeg * D2R, -(startDeg + spanDeg) * D2R, spanDeg > 0); }
+function stroke(c, col, a, w, cap) { c.strokeStyle = rgba(col, a); c.lineWidth = w; c.lineCap = cap || "butt"; c.stroke(); }
+function glow(c, x, y, r, col, a0, a1) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a0)); g.addColorStop(1, rgba(col, a1 || 0)); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+
+/* ARC: la plancia a cerchi, come sul PC */
+function drawArc(c, cx, cy, r, t, amp, main, acc, intro) {
+  const b = k => ease((intro - k) / .4);
+  glow(c, cx, cy, r * 1.1, acc, .13 + .1 * amp, 0);
+  let k = b(.35);
+  if (k > 0) {
+    c.lineWidth = 1; c.strokeStyle = rgba(main, .38 * k); c.beginPath();
+    for (let i = 0; i < 180 * k; i++) { const a = (i * 2 - 90) * D2R, r0 = r * (i % 5 === 0 ? .965 : .98); c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    c.stroke();
+    if (r > 120 && k >= 1) { c.font = "500 9px Outfit"; c.fillStyle = rgba(main, .55); c.textAlign = "center"; c.textBaseline = "middle"; for (let d = 0; d < 360; d += 30) { const a = (d - 90) * D2R; c.fillText(String(d).padStart(3, "0"), cx + Math.cos(a) * r * 1.06, cy + Math.sin(a) * r * 1.06); } }
+    for (let j = 0; j < 4; j++) { arcPath(c, cx, cy, r + 6, 45 + j * 90 + t * 2.5 - 9, 18); stroke(c, main, .85 * k, 2.2); }
+  }
+  k = b(.28);
+  if (k > 0) { const sr = r * .9 * (.75 + .25 * k), head = (t * 22) % 360; for (let i = 0; i < 36; i++) { const st = i * 10 - t * 6, d = ((head - (((st % 360) + 360) % 360)) % 360 + 360) % 360, hot = Math.max(0, 1 - d / 90); arcPath(c, cx, cy, sr, st, 7); stroke(c, main, (.35 + (i % 3 === 0 ? .25 : 0) + .55 * hot) * k, Math.max(2, r * .012)); } }
+  k = b(.22);
+  if (k > 0) {
+    const rr = r * .8, wd = Math.max(5, r * .045);
+    for (const [side, val, label] of [[-1, S.cpu || 0, "CPU"], [1, S.mem || 0, "MEM"]]) {
+      const centre = side < 0 ? 180 : 0, start = side < 0 ? centre - 55 : centre + 55, span = side < 0 ? 110 : -110, hot = val >= 85 ? AMB : main;
+      arcPath(c, cx, cy, rr, start, span); stroke(c, main, .1 * k, wd);
+      arcPath(c, cx, cy, rr, start, span * val / 100 * k); stroke(c, hot, .9 * k, wd);
+      if (r > 110 && k >= 1) { const ix = cx + side * (rr - wd - r * .035); c.textAlign = side > 0 ? "right" : "left"; c.font = "600 9px Outfit"; c.fillStyle = rgba(main, .75); c.fillText(label, ix, cy - 14); c.font = "600 14px Outfit"; c.fillStyle = rgba(val >= 85 ? AMB : WHT, 1); c.fillText(val ? Math.round(val) + "%" : "--", ix, cy + 3); }
+    }
+    if (r > 130 && k >= 1) {
+      c.font = "600 " + Math.max(8, Math.min(11, r * .034)) + "px Outfit"; c.fillStyle = rgba(WHT, .85); c.textAlign = "center"; c.textBaseline = "middle";
+      const name = (S.name || "JARVIS").toUpperCase().replace(/\./g, "").split("").join(" ").slice(0, 36), n = name.length, step = (c.measureText("M").width * 1.05) / rr;
+      for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i - (n - 1) / 2) * step; c.save(); c.translate(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); c.rotate(a + Math.PI / 2); c.fillText(name[i], 0, 0); c.restore(); }
+    }
+  }
+  k = b(.16);
+  if (k > 0) { const sr = r * .7 * (.7 + .3 * k), ang = (t * 40) % 360; if (c.createConicGradient) { const g = c.createConicGradient(-ang * D2R, cx, cy); g.addColorStop(0, rgba(main, .24 * k)); g.addColorStop(.12, rgba(main, 0)); g.addColorStop(1, rgba(main, 0)); c.fillStyle = g; c.beginPath(); c.arc(cx, cy, sr, 0, TAU); c.fill(); } arcPath(c, cx, cy, sr, 0, 360); stroke(c, main, .25 * k, 1); }
+  k = b(.12);
+  if (k > 0) for (let q = 0; q < 2; q++) {
+    const [tilt, rx, ry, sp] = q ? [-38, .62, .17, -1.3] : [24, .68, .2, .9];
+    c.save(); c.translate(cx, cy); c.rotate((tilt + t * (q ? -1.6 : 2)) * D2R);
+    c.setLineDash([3, 4]); c.beginPath(); c.ellipse(0, 0, r * rx * k, r * ry * k, 0, 0, TAU); stroke(c, main, .3 * k, 1); c.setLineDash([]);
+    const dx = Math.cos(t * sp) * r * rx * k, dy = Math.sin(t * sp) * r * ry * k; glow(c, dx, dy, 8, WHT, .95 * k, 0); c.restore();
+  }
+  k = b(.08);
+  if (k > 0) [[.6, 18, 3, .7], [.52, -26, 5, .5], [.45, 34, 2, .8]].forEach(([rad, sp, n, al], q) => { const gap = 360 / n; for (let j = 0; j < n; j++) { arcPath(c, cx, cy, r * rad * (.7 + .3 * k), j * gap + t * sp, gap * .62 * k); stroke(c, q === 2 ? acc : main, al * k, q === 2 ? 3 : 1.6); } });
+  k = b(.04);
+  if (k > 0) { const hr = r * .36 * k, rot = t * .25 + amp * .4; c.beginPath(); for (let i = 0; i < 6; i++) { const a = rot + i * Math.PI / 3; c[i ? "lineTo" : "moveTo"](cx + Math.cos(a) * hr, cy + Math.sin(a) * hr); } c.closePath(); stroke(c, main, .55 * k, 1.3); }
+  k = b(.02);
+  if (k > 0) { const inner = r * .17, lw = Math.max(2, r * .011); c.lineCap = "round"; c.lineWidth = lw; c.strokeStyle = rgba(acc, amp > .04 ? .95 : .55); c.beginPath(); for (let i = 0; i < 60; i++) { if (i / 60 > k) break; const a = i / 60 * TAU - Math.PI / 2, idle = .1 + .06 * Math.sin(t * 2 + i * .9), live = amp * (.55 + .45 * Math.abs(Math.sin(t * 6 + i * .7))), h = r * .15 * Math.max(idle, Math.min(1, live * 1.7)); c.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner); c.lineTo(cx + Math.cos(a) * (inner + h), cy + Math.sin(a) * (inner + h)); } c.stroke(); }
+  k = b(0); const cr = r * .13 * (1 + .05 * Math.sin(t * 2.2) + .25 * amp) * (.3 + .7 * k);
+  const g = c.createRadialGradient(cx, cy, 0, cx, cy, cr); g.addColorStop(0, rgba(WHT, .97)); g.addColorStop(.35, rgba(acc, .75)); g.addColorStop(1, rgba(acc, 0)); c.fillStyle = g; c.beginPath(); c.arc(cx, cy, cr, 0, TAU); c.fill();
+  arcPath(c, cx, cy, r * .135 * (.3 + .7 * k), 0, 360); stroke(c, acc, .8 * k, 1.4);
+}
+
+/* PALLA: sfera di vetro liquido con plasma dentro */
+function drawPalla(c, cx, cy, r, t, amp, main, acc, intro) {
+  const e = ease(intro / .6), R = r * .62 * (.4 + .6 * e) * (1 + .05 * amp + .012 * Math.sin(t * 1.6));
+  glow(c, cx, cy, R * 2.1, main, .22 + .12 * amp, 0);
+  // bordo che ondeggia: il vetro respira con la voce
+  const wob = th => R * (1 + (.008 + .02 * amp) * Math.sin(th * 5 + t * 2.4) + (.006 + .014 * amp) * Math.sin(th * 3 - t * 1.7));
+  c.save(); c.beginPath(); for (let i = 0; i <= 96; i++) { const th = i / 96 * TAU, rr = wob(th); c[i ? "lineTo" : "moveTo"](cx + Math.cos(th) * rr, cy + Math.sin(th) * rr); } c.closePath(); c.clip();
+  let g = c.createRadialGradient(cx - R * .3, cy - R * .35, R * .05, cx, cy, R * 1.05); g.addColorStop(0, rgba([20, 80, 110], .95)); g.addColorStop(.55, rgba([2, 22, 38], .95)); g.addColorStop(1, rgba([0, 8, 16], 1)); c.fillStyle = g; c.fillRect(cx - R * 1.2, cy - R * 1.2, R * 2.4, R * 2.4);
+  c.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 7; i++) {   // plasma: macchie che si muovono su traiettorie lente
+    const a = t * (.22 + i * .07) + i * 1.9, x = cx + Math.cos(a * 1.1 + i) * R * (.38 + .1 * Math.sin(t * .5 + i)), y = cy + Math.sin(a * .9 - i) * R * .42, s = R * (.5 + .12 * Math.sin(t * .8 + i * 2) + .2 * amp);
+    glow(c, x, y, s, i % 3 === 0 ? acc : main, (.26 + .2 * amp) * (i % 3 === 0 ? .6 : 1), 0);
+  }
+  c.strokeStyle = rgba(WHT, .12); c.lineWidth = 1;   // meridiani che girano
+  for (let i = 0; i < 6; i++) { const w = Math.abs(Math.cos(i * Math.PI / 6 + t * .35)); c.beginPath(); c.ellipse(cx, cy, R * w, R, 0, 0, TAU); c.stroke(); }
+  c.globalCompositeOperation = "source-over";
+  g = c.createRadialGradient(cx, cy, R * .62, cx, cy, R * 1.04); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, rgba(main, .5)); c.fillStyle = g; c.fillRect(cx - R * 1.2, cy - R * 1.2, R * 2.4, R * 2.4);   // luce sul bordo
+  c.restore();
+  c.beginPath(); for (let i = 0; i <= 96; i++) { const th = i / 96 * TAU, rr = wob(th); c[i ? "lineTo" : "moveTo"](cx + Math.cos(th) * rr, cy + Math.sin(th) * rr); } c.closePath(); stroke(c, WHT, .38, 1.6);
+  c.save(); c.translate(cx - R * .36, cy - R * .46); c.rotate(-.65); g = c.createLinearGradient(0, -R * .2, 0, R * .2); g.addColorStop(0, "rgba(255,255,255,.62)"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, R * .36, R * .14, 0, 0, TAU); c.fill(); c.restore();   // riflesso
+  c.save(); c.globalAlpha = .5; arcPath(c, cx, cy, R * 1.05, 205, 70); stroke(c, WHT, .55, 3, "round"); c.restore();
+  for (let i = 0; i < 2; i++) for (const off of [0, 180]) { arcPath(c, cx, cy, R * (1.16 + i * .12), (t * (24 + 40 * amp) * (i ? 1 : -1) + off), 46); stroke(c, main, .3 + .4 * amp, 1.4); }
+}
+
+/* SFERA: particelle su una sfera che gira */
+let SPH = null;
+function drawSfera(c, cx, cy, r, t, amp, main, acc, intro) {
+  if (!SPH) { SPH = []; for (let i = 0; i < 950; i++) { const y = 1 - i / 949 * 2, rad = Math.sqrt(1 - y * y), th = i * 2.399963; SPH.push([Math.cos(th) * rad, y, Math.sin(th) * rad]); } }
+  const e = ease(intro / .8), R = r * .6 * (.3 + .7 * e); glow(c, cx, cy, R * 1.6, main, .16 + .1 * amp, 0);
+  const ay = t * .32, ax = -.38 + Math.sin(t * .2) * .08, cyy = Math.cos(ay), syy = Math.sin(ay), cxx = Math.cos(ax), sxx = Math.sin(ax), pts = [];
+  for (let i = 0; i < SPH.length; i++) {
+    let [x, y, z] = SPH[i], k = 1 + amp * .16 * Math.sin(i * .37 + t * 7) * (.5 + .5 * Math.sin(y * 5 - t * 3));
+    x *= k; y *= k; z *= k; const x1 = x * cyy + z * syy, z1 = -x * syy + z * cyy, y1 = y * cxx - z1 * sxx, z2 = y * sxx + z1 * cxx, p = 2.6 / (2.6 - z2 * .9);
+    pts.push([cx + x1 * R * p, cy + y1 * R * p, z2, p]);
+  }
+  pts.sort((a, b) => a[2] - b[2]); c.globalCompositeOperation = "lighter";
+  for (const [x, y, z, p] of pts) { const d = (z + 1) / 2; c.fillStyle = rgba(z > .6 ? WHT : main, (.12 + .8 * d) * e); const s = (.8 + 1.9 * d) * p; c.fillRect(x - s / 2, y - s / 2, s, s); }
+  c.globalCompositeOperation = "source-over";
+  for (let q = 0; q < 3; q++) { c.save(); c.translate(cx, cy); c.rotate((q * 60 + t * (6 + q * 3)) * D2R); c.beginPath(); c.ellipse(0, 0, R * (1.22 + q * .09), R * (.3 + q * .04), 0, 0, TAU); stroke(c, q === 1 ? acc : main, .22 * e, 1); const a = t * (.8 + q * .3) + q * 2; glow(c, Math.cos(a) * R * (1.22 + q * .09), Math.sin(a) * R * (.3 + q * .04), 6, WHT, .9 * e, 0); c.restore(); }
+}
+
+/* VORTICE: galassia a tre bracci */
+function drawVortice(c, cx, cy, r, t, amp, main, acc, intro) {
+  const e = ease(intro / .8); glow(c, cx, cy, r * (.5 + .15 * amp), main, .62 * e, 0);
+  c.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 1100; i++) {
+    const d = Math.pow(i / 1100, .7) * e, a = (i % 3) * 2.094 + d * 6 + t * (1.2 - d) + Math.sin(i * 12.9) * .35, lift = Math.sin(d * 9 - t * 4) * r * (.02 + .16 * amp), s = 2.5 - 1.5 * d;
+    c.fillStyle = rgba(d < .3 ? WHT : main, (.92 - .68 * d) * e); c.fillRect(cx + Math.cos(a) * d * r * 1.15 - s / 2, cy + Math.sin(a) * d * r * .55 + lift - s / 2, s, s);
+  }
+  c.globalCompositeOperation = "source-over";
+}
+
+/* UMANO: il busto a particelle */
+const BL = [[337, 32], [305, 38], [278, 55], [252, 95], [236, 140], [224, 200], [226, 250], [240, 285], [250, 318], [262, 350], [264, 375], [248, 405], [215, 428], [165, 450], [115, 480], [80, 515], [60, 550]];
+const BR = [[337, 32], [372, 38], [402, 57], [430, 95], [446, 140], [458, 200], [455, 250], [440, 285], [425, 318], [410, 350], [410, 378], [428, 405], [462, 425], [515, 442], [560, 468], [592, 505], [610, 550]];
+const BJ = [[236, 210], [252, 285], [280, 340], [310, 372], [338, 383], [366, 372], [396, 340], [424, 285], [446, 210]];
+let HUM = null;
+function buildHum() {
+  const R = rng(4), along = (pts, n, sp) => { const d = [0]; for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const out = []; for (let k = 0; k < n; k++) { const s = R() * d[d.length - 1]; let j = 1; while (j < d.length - 1 && d[j] < s) j++; const f = (s - d[j - 1]) / (d[j] - d[j - 1] || 1); out.push([pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * f + gauss(R) * sp, pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * f + gauss(R) * sp]); } return out; };
+  const rim = (n, s) => [...along(BL, n, s), ...along(BR, n, s), ...along(BJ, n >> 1, s)];
+  const interp = (y, ys, xs) => { for (let i = 1; i < ys.length; i++) if (y <= ys[i]) { const f = (y - ys[i - 1]) / (ys[i] - ys[i - 1] || 1); return xs[i - 1] + (xs[i] - xs[i - 1]) * f; } return xs[xs.length - 1]; };
+  const rows = [], yl = BL.slice(0, 8).map(p => p[1]), xl = BL.slice(0, 8).map(p => p[0]), yj = BJ.slice(1, 5).map(p => p[1]), xj = BJ.slice(1, 5).map(p => p[0]);
+  for (let y0 = 58; y0 < 372; y0 += 9) { const x0 = y0 < 285 ? interp(y0, yl, xl) : interp(y0, yj, xj), half = 337 - x0 - 6; for (let x = -half; x < half; x += 2.9) rows.push([x + 337, y0 + 11 * (1 - Math.pow(x / Math.max(half, 1), 2)) + 1.6 * Math.sin(x * .09 + y0) + gauss(R) * .7, 0]); }
+  const ys2 = BL.slice(11).map(p => p[1]), xs2 = BL.slice(11).map(p => p[0]);
+  for (let y0 = 408; y0 < 552; y0 += 10) { const x0 = interp(y0, ys2, xs2); for (let x = x0 + 10; x < 674 - x0 - 10; x += 5) { const u = (x - 337) / Math.max(1, 337 - x0); if (Math.abs(x - 337) > 22 && R() > .25) rows.push([x, y0 + 20 * u * u + 2 * Math.sin(x * .05 + y0), 1]); } }
+  const veins = []; const grow = (x, y, ang, depth) => { const pts = [[x, y]]; for (let i = 0; i < 9; i++) { ang += gauss(R) * .22; x += Math.sin(ang) * 7; y += Math.cos(ang) * 7; pts.push([x, y]); } veins.push(pts); if (depth) { grow(x, y, ang - .6, depth - 1); grow(x, y, ang + .5, depth - 1); } };
+  [[305, -.25], [338, 0], [372, .25]].forEach(([sx, a]) => grow(sx, 385, a, 2));
+  HUM = {core: rim(1100, 2.2), halo: rim(420, 9), dust: rim(180, 24), rows, veins, edges: [BL, BR, BJ]};
+}
+let voiceEnv = 0, lastV = performance.now();
+function drawUmano(c, cx, cy, r, t, amp, main, acc, intro) {
+  if (!HUM) buildHum();
+  const now = performance.now(), dt = Math.min(.1, (now - lastV) / 1000); lastV = now;
+  const target = Math.min(1, amp * 1.6); voiceEnv += (target - voiceEnv) * Math.min(1, dt * (target > voiceEnv ? 14 : 4.5));
+  const s1 = .5 + .5 * Math.sin(t * 5.4 + .9 * Math.sin(t * 1.3)), s2 = .5 + .5 * Math.sin(t * 8.7 + 1.7 * Math.sin(t * .9)), voice = voiceEnv * (.3 + .7 * s1 * (.55 + .45 * s2));
+  const S_ = r / 250 * .92, breathe = Math.sin(t * 1.4) * 2, turn = Math.sin(t * .5) * 7, e = ease(intro / .9);
+  const X = (x, y, depth) => { const head = Math.max(0, Math.min(1, (420 - y) / 120)); return [cx + (x - 337 + turn * head * (depth || 1)) * S_, cy + 14 * S_ + (y - 295 + breathe * head - voice * 5 * head) * S_]; };
+  c.globalCompositeOperation = "lighter";
+  c.lineJoin = "round"; c.lineCap = "round";
+  for (const side of HUM.edges) for (const [w, al] of [[34, .05], [18, .09], [8, .15]]) { c.beginPath(); side.forEach(([x, y], i) => { const [px, py] = X(x, y); c[i ? "lineTo" : "moveTo"](px, py); }); stroke(c, main, al * (1 + .5 * voice) * e, w * S_, "round"); }
+  const dots = (arr, col, a, w, depth, fn) => { c.fillStyle = rgba(col, a * e); const sz = Math.max(1, w * S_); c.beginPath(); for (let i = 0; i < arr.length; i++) { const p = arr[i]; let x = p[0], y = p[1]; if (fn) { const q = fn(x, y, i); x = q[0]; y = q[1]; } const [px, py] = X(x, y, depth); c.rect(px - sz / 2, py - sz / 2, sz, sz); } c.fill(); };
+  const flow = (x, y, k) => [x + Math.sin(t * 1.1 + y * .035 + x * .02) * k, y + Math.cos(t * .9 + x * .03 - y * .02) * k], k = .9 + 2.2 * voice;
+  dots(HUM.halo, PRI, .35, 3, 1, (x, y) => flow(x, y, k * 2));
+  for (let b = 0; b < 6; b++) { const ph = (t * .07 + b / 6) % 1, grp = HUM.dust.filter((_, i) => i % 6 === b); dots(grp, PRI, .43 * Math.pow(Math.sin(Math.PI * ph), 1.3), 2.4, 1, (x, y) => [x + Math.sin(t * .6 + b) * 3, y - ph * 46]); }
+  dots(HUM.core, main, .66, 3.6, 1, (x, y) => flow(x, y, k));
+  dots(HUM.core.filter((_, i) => i % 4 === 0), CY2, .86, 2.6, 1, (x, y) => flow(x, y, k));
+  const cxp = 337, cyp = 240, dist = ([x, y]) => Math.hypot(x - cxp, y - cyp), su = (t * .16) % 1, scan = 50 + 320 * (.5 - .5 * Math.cos(su * Math.PI)), sa = Math.sin(su * Math.PI);
+  const face = HUM.rows.map(([x, y, tor]) => { if (tor) return [x, y, tor]; const d = dist([x, y]); let yy = y + Math.sin(d * .11 - t * 13) * 5 * voice * Math.exp(-d / 130); const m = Math.exp(-(Math.pow((x - 337) / 42, 2) + Math.pow((y - 312) / 20, 2))); yy += (y > 310 ? 1 : -1) * m * 17 * voice; const u = (x - 337) / 112; const xx = x + (y < 380 ? turn * 2.2 * Math.sqrt(Math.max(0, 1 - u * u)) : 0); return [xx, yy, 0]; });
+  dots(face, main, .49, 2.7, 1.6);
+  dots(face.filter(p => Math.abs(p[1] - scan) < 18), main, .27 * sa, 4.2, 1.6);
+  dots(face.filter(p => Math.abs(p[1] - scan) < 8), CY2, .82 * sa, 3, 1.6);
+  const rad = 46 + 22 * voice + 2 * Math.sin(t * 2.2), [gx, gy] = X(337 + turn * 1.8, 240, 1.8), gr = rad * 1.7 * S_;
+  glow(c, gx, gy, gr, GOLD, (.6 + .3 * voice) * e, 0); const gp = []; for (let ox = -rad; ox < rad; ox += 5) for (let oy = -rad; oy < rad; oy += 5) { const d = Math.hypot(ox, oy); if (d < rad * (.93 + .07 * Math.sin(Math.atan2(oy, ox) * 3 + t * 3))) gp.push([337 + ox, 240 + oy, d]); }
+  dots(gp, GOLD, .75, 3.4, 1.8); dots(gp.filter(p => p[2] < rad * .45), [255, 230, 150], .7, 3, 1.8);
+  HUM.veins.forEach((v, i) => { dots(v, i % 2 ? GOLD : PRI, .22 + .2 * voice, 2.2, 0); const n = v.length - 1, pos = ((t * (.55 + 1.2 * voice) + i * .37) % 1) * n; for (let q = 0; q < 5; q++) { const z = pos - q * .35; if (z < 0) continue; const k0 = Math.floor(z), f = z - k0, a = v[k0], b = v[Math.min(k0 + 1, n)]; dots([[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]], GOLD, Math.pow(1 - q / 5, 1.6), 6.5 - q, 0); } });
+  // anelli olografici e spettro attorno al nucleo
+  c.globalCompositeOperation = "lighter";
+  const head = [cx + turn * S_, cy - r * .36 + 14 * S_];
+  [[1.08, -.2, .9, PRI], [1.22, .14, -.6, GOLD], [1.38, -.05, .4, PRI]].forEach(([rx, tilt, spd, col], q) => {
+    const ry = rx * .2, at = a => { const x = Math.cos(a) * rx * r * .82, y = Math.sin(a) * ry * r; return [head[0] + x * Math.cos(tilt) - y * Math.sin(tilt), head[1] + (q - 1) * r * .16 + x * Math.sin(tilt) + y * Math.cos(tilt)]; };
+    for (let sg = 0; sg < 3; sg++) { const a0 = t * spd + sg * 2.094; for (let j = 0; j < 22; j++) { const a = a0 + j * .06, fr = Math.sin(a) > 0, p0 = at(a), p1 = at(a + .065); c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); stroke(c, col, (fr ? .66 : .18) * (j / 22) * e, fr ? 2.2 : 1); } const tp = at(a0 + 22 * .06); glow(c, tp[0], tp[1], 5, CY2, .9 * e, 0); }
+  });
+  for (let i = 0; i < 72; i++) { const a = i / 72 * TAU, h = voice * Math.abs(Math.sin(i * .7 + t * 11) * Math.sin(i * .23 - t * 6)) * r * .2, d0 = r * .25, ccx = gx, ccy = gy - 4 * S_; c.beginPath(); c.moveTo(ccx + Math.cos(a) * d0, ccy + Math.sin(a) * d0); c.lineTo(ccx + Math.cos(a) * (d0 + 2 + h), ccy + Math.sin(a) * (d0 + 2 + h)); stroke(c, GOLD, (.24 + .74 * voice) * e, 2); }
+  const base = [cx, cy + r * 1.0]; for (let i = 0; i < 4; i++) { const k2 = (t * .5 + i / 4) % 1; c.beginPath(); c.ellipse(base[0], base[1], r * (.25 + k2 * 1.1), r * (.04 + k2 * .16), 0, 0, TAU); stroke(c, PRI, .66 * (1 - k2) * e, 1.6); }
+  c.globalCompositeOperation = "source-over";
+}
+
+/* ───────────── ciclo di disegno ───────────── */
+const STYLES = {arc: drawArc, palla: drawPalla, sfera: drawSfera, vortice: drawVortice, umano: drawUmano};
+let style = (() => { try { const s = localStorage.getItem("jv_style"); return STYLES[s] ? s : "arc"; } catch (e) { return "arc"; } })();
+function setStyle(s) { style = s; try { localStorage.setItem("jv_style", s); } catch (e) {} document.querySelectorAll("#styles button").forEach(b => b.classList.toggle("on", b.dataset.s === s)); }
+document.querySelectorAll("#styles button").forEach(b => b.onclick = () => {
+  setStyle(b.dataset.s);
+  api("/api/style", {style: b.dataset.s}).catch(() => {});
+}); setStyle(style);
+
+const cvs = {cv: $("#cv"), "bg-login": $("#bg-login"), "bg-power": $("#bg-power")};
+function sizeAll() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  for (const c of Object.values(cvs)) { const w = c.clientWidth, h = c.clientHeight; if (!w || !h) continue; if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); } c._dpr = dpr; }
+}
+addEventListener("resize", sizeAll);
+let T = 0, last = performance.now(), amp = 0, synth = 0;
+function colours() {
+  if (screen !== "dash") return [PRI, PRI];
+  if (S.muted) return [RED, RED];
+  if (S.speaking) return [PRI, AMB];
+  if (/THINK|PROCESS/.test(S.state)) return [PRI, YEL];
+  if (S.state === "LISTENING") return [PRI, GRN];
+  return [PRI, PRI];
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt * (RM ? .25 : 1);
+  const target = S.muted ? 0 : S.speaking ? Math.max(Math.min(1, (S.amp || 0) * 1.5), .6) : 0;
+  amp += (target - amp) * Math.min(1, dt * (target > amp ? 14 : 4.5));
+  const [main, acc] = colours();
+  const jobs = screen === "dash" ? [["cv", style, 1]] : screen === "login" ? [["bg-login", "palla", .8]] : screen === "power" ? [["bg-power", "palla", .6]] : [];
+  for (const [id, st, scale] of jobs) {
+    const c = cvs[id], w = c.clientWidth, h = c.clientHeight; if (!w || !h) continue;
+    const ctx = c.getContext("2d"), dpr = c._dpr || 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    const intro = RM || id !== "cv" ? 9 : Math.max(0, (now - introT0) / 1000 / 1.6 * 1.6);
+    const r = Math.min(w * (id === "cv" ? .46 : .5), h * (id === "cv" ? .5 : .5)) * scale * (id === "cv" ? 1 : .8);
+    const a = id === "cv" ? amp : .05 + .04 * Math.sin(T);
+    ctx.save(); (STYLES[st])(ctx, w / 2, id === "cv" ? h * .47 : h * .5, id === "cv" ? Math.min(r, h * .43) : r, T, a, main, acc, Math.min(1.6, intro)); ctx.restore();
+  }
+}
+requestAnimationFrame(frame);
+
+/* ───────────── avvio: se c'è già una sessione, si collega da solo ───────────── */
+(async function boot() {
+  let s; try { s = await fetch("/api/session", {credentials: "same-origin"}).then(r => r.json()); } catch (e) { s = {authed: false}; }
+  if (s.authed) await enter(); else goLogin();
+})();
+</script>
+</body>
+</html>

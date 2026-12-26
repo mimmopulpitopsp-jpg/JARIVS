@@ -1,5 +1,9 @@
 # ⚙️ MARK LVIII (58)
+
+[Sviluppo di JARVIS, approvazioni, ripristino e OpenSkydive](docs/sviluppo.md)
 ### The Ultimate Cross-Platform Personal AI Assistant — By FatihMakes
+
+[Guida desktop in italiano · Sfera, Vortice, voce JARVIS, attività e revisione Codex](docs/JARVIS_AUTONOMO.md)
 
 > 📺 **[Watch the full setup video on YouTube](https://www.youtube.com/@FatihMakes)**
 
@@ -129,6 +133,17 @@ calm / still), glow, panel glass, parallax, scanlines, the start-up build, and w
 panels show. Applied live and saved as `ui_look`. A new install starts with the Arc
 Core; a choice you already made is kept.
 
+Additional centre styles include Sphere, Points, Vortex and Human. Ask JARVIS to
+open the 3-D brain or Network Radar. The Screen Lens starts automatically:
+left-click its floating icon to open or close the chat, and right-click for the
+menu with hide/show and lens controls. Hold Right Shift and move the mouse to
+mark something on screen. Change its draw key in the plugin settings (for
+example `ralt`, `caps`, `menu`, `f8`, `mouse4` or `ctrl+shift`); comma-separated
+entries are alternative triggers. Network Radar should only be used on networks
+you own or are authorized to administer. The lens draws only when explicitly
+requested; it traces requested words as letters, and on-screen how-to guidance
+uses the tentacle to point at each step, advancing only after a click or «avanti».
+
 ### 🧩 Academy plugins run here unchanged
 
 > 🎓 **The plugins are not in this repository.** WhatsApp, Telegram, Gmail and
@@ -146,6 +161,10 @@ The included community integrations are YouTube controls, Windows notifications,
 screen recording, and screenshot annotation. Screenshot analysis uses JARVIS's
 configured model provider; notification access is Windows-only and requires the
 user to grant permission.
+
+The Jarvis-Plugins archive adds Network Radar and PC Electricity Cost here.
+Existing plugin files from that archive were already present and were left
+unchanged. Its MIT license is kept in `plugins/LICENSE-Jarvis-Plugins-main.txt`.
 
 Additional bundled plugins provide interactive quizzes, document reviews,
 Pomodoro focus timers, and webcam nutrition estimates. Chat takeover is opt-in:
@@ -185,6 +204,10 @@ the refresh token is protected with the operating system's secret store. It
 cannot send, change, archive, or delete messages. Ask it for Gmail connection
 status to see whether the OAuth client file, dependencies, and saved sign-in
 are ready.
+
+For full email workflows, `google_workspace` already provides Gmail search,
+reading, drafts, and confirmed sending alongside Google Calendar. No duplicate
+email plugin is needed.
 
 `calendar_control` uses the same Google OAuth Desktop app client file, but
 requires a separate authorization because it requests the `calendar.events`
@@ -718,16 +741,22 @@ door stayed:
 
 `hosted_dashboard/` is the first Netlify/Supabase slice: invite-only accounts,
 persistent sign-in on each browser until logout/revocation, private per-account
-text chat, and TOTP MFA for admin features. Standard accounts only use hosted
-text chat. An MFA-verified admin can send a text request to the local JARVIS
-session, view an on-demand desktop screenshot and click it, control volume and
-wake/sleep, or confirm a PC shutdown/restart. The portal QR code opens the site;
-it does not log anyone in. Passwords and audio are not stored by this site.
+chat, voice input through the browser's speech recognition, and TOTP MFA for
+admin functions. Standard accounts can only chat: replies are text-only and
+cannot access or control the PC. The owner uses the local QR remote control for
+full PC access. Admins who have verified MFA can also use the hosted PC controls
+and invite users. The portal QR code opens the site; it does not log anyone in.
+Passwords and audio are not stored by this site; speech recognition may be
+processed by the browser's configured speech service.
 
 To configure it:
 
-1. Create a Supabase project and run
-   `supabase/migrations/202612110001_hosted_dashboard.sql` in its SQL editor.
+1. Create a Supabase project and run the migrations in order:
+   `202612110001_hosted_dashboard.sql`,
+   `202612110002_remote_commands_authenticated_users.sql`, and
+   `202612110003_restore_admin_remote_access.sql`. The final migration ensures
+   only an admin with verified MFA can read hosted PC command results. If you
+   already ran migration 002, apply migration 003 now.
 2. Create the first account in Supabase Auth, then promote only that account in
    the SQL editor:
    `update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'YOUR_EMAIL');`
@@ -770,13 +799,12 @@ To configure it:
 
 The browser stores only Supabase's revocable refresh session, not the password;
 it survives browser and JARVIS restarts until logout, revocation, or the
-Supabase project's session policy expires it. The site currently offers text
-chat, not remote microphone/audio streaming. Desktop commands are queued only
-after Netlify verifies the admin's MFA and role; the local bridge accepts a
-fixed set of actions, checks the local input lock, and reports results. The
-bridge does not expose a listening port. Netlify/Supabase project credentials
-are configured by the operator and must not be pasted into source files or
-chat.
+Supabase project's session policy expires it. Standard users' hosted chat is
+private per account and is separate from the local JARVIS session. Only admin
+MFA sessions can queue hosted PC commands; the local bridge checks the local
+input lock and does not expose a listening port. Netlify/Supabase project
+credentials are configured by the operator and must not be pasted into source
+files or chat.
 
 **And Windows was blocking it, per executable, invisibly.** This produced the
 strangest report of the release: the dashboard worked when JARVIS was started
@@ -1066,6 +1094,24 @@ python main.py
 
 > ⚠️ **Installation Note:** If you hit a `ModuleNotFoundError` for an OS-specific package, install it with `pip install <module_name>`. The optional **wake word** engine is *not* installed here — grab it in one click from **⚙ → WAKE WORD** inside the app.
 
+### 🌐 Remote Gateway (optional)
+
+The optional `remote/` package lets you reach JARVIS through an always-on home
+gateway. The JARVIS integration starts automatically with the UI; no manual
+changes to `main.py` are needed. For a quick local test on an already-running
+PC, run `python -m remote.server --mode direct` and open
+`http://<PC-IP>:8080` on your trusted home network.
+
+For off-home access, follow [`remote/README_REMOTO.txt`](./remote/README_REMOTO.txt)
+to prepare Wake-on-LAN, copy the gateway files, and expose the gateway through
+Tailscale Funnel or Cloudflare Tunnel. Configure a strong password with
+`python -m remote.server --set-password` before publishing; the gateway has no
+default password. Do not forward port 8080 directly from your router. Set
+`public_url` in `remote/remote_config.json` to the tunnel's HTTPS URL; this is
+the link shown by JARVIS's REMOTE CONTROL button.
+That configuration and `remote/.sessions.json` are local secrets/runtime data
+and are excluded from git.
+
 ---
 
 ## 📋 Requirements
@@ -1114,6 +1160,7 @@ Mark LVIII/
 │   └── researcher.md         # Deep research (mode: research)
 ├── reports/                  # Finished task reports, Markdown (git-ignored)
 ├── setup.py                  # OS-aware installer (skips wrong-OS dependencies, checks your Python)
+├── remote/                   # Optional authenticated phone gateway and Wake-on-LAN bridge
 ├── .gitignore                # Keeps your API key, TLS key and memories out of the repository
 ├── providers/                # OPTIONAL — delete it and the assistant runs on Gemini,
 │                             #   exactly as it did before this folder existed.

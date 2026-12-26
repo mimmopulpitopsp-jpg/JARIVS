@@ -57,6 +57,7 @@ class TaskStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._tasks: dict[str, dict] = {}
+        self.revision = 0
         for path in self.root.glob("*.json"):
             if path.name.endswith(".turns.json"):
                 continue
@@ -76,6 +77,7 @@ class TaskStore:
             self._tasks[task["id"]] = task
             write_json(self._path(task["id"]), task)
             self._prune()
+            self.revision += 1
             return json.loads(json.dumps(task))
 
     def get(self, tid: str) -> dict | None:
@@ -93,6 +95,7 @@ class TaskStore:
             if len(t.get("events") or []) > _MAX_EVENTS:
                 t["events"] = t["events"][-_MAX_EVENTS:]
             write_json(self._path(tid), t)
+            self.revision += 1
             return json.loads(json.dumps(t))
 
     def update(self, tid: str, **fields) -> dict | None:
@@ -102,6 +105,15 @@ class TaskStore:
         with self._lock:
             return sorted((json.loads(json.dumps(t)) for t in self._tasks.values()),
                           key=lambda t: t.get("created", 0))
+
+    def activity(self):
+        """Snapshot for Qt. Avoid copying reports and tool histories on each tick."""
+        keys = ("id", "status", "title", "agent", "not_before")
+        with self._lock:
+            tasks = sorted(self._tasks.values(), key=lambda t: t["created"], reverse=True)
+            return [dict({k: t.get(k) for k in keys}, budget=t["budget"].copy(),
+                         used=t["used"].copy(), events=[e.copy() for e in t["events"][-4:]])
+                    for t in tasks]
 
     # ── checkpoints ──────────────────────────────────────────────────────────
     def _turns_path(self, tid: str, key: str = "") -> Path:
@@ -118,7 +130,8 @@ class TaskStore:
     def _prune(self) -> None:
         """Keep the newest finished tasks; their reports live on regardless."""
         finished = sorted((t for t in self._tasks.values()
-                           if t.get("status") in ("done", "failed", "cancelled")),
+                           if t.get("status") in ("done", "failed", "cancelled")
+                           and not (t.get("version") and t["status"] == "done" and not t.get("restored"))),
                           key=lambda t: t.get("created", 0))
         for t in finished[:-_KEEP_FINISHED]:
             tid = t["id"]

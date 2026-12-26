@@ -2,7 +2,7 @@ import { json, requireMfaAdmin } from "../lib/admin-auth.mjs";
 
 const isRecord = (value) => value && typeof value === "object" && !Array.isArray(value);
 
-function validPayload(kind, payload) {
+export function validPayload(kind, payload) {
   if (!isRecord(payload)) return false;
   if (kind === "assistant_message") {
     return typeof payload.text === "string"
@@ -15,6 +15,10 @@ function validPayload(kind, payload) {
       return Number.isFinite(payload.x) && Number.isFinite(payload.y)
         && payload.x >= 0 && payload.x <= 1
         && payload.y >= 0 && payload.y <= 1;
+    }
+    if (payload.action === "move_relative") {
+      return Number.isFinite(payload.dx) && Number.isFinite(payload.dy)
+        && Math.abs(payload.dx) <= 2 && Math.abs(payload.dy) <= 2;
     }
     return payload.action === "left" || payload.action === "right";
   }

@@ -1,0 +1,45 @@
+JARVIS SU CLOUDFLARE — pubblicazione (si fa una volta sola)
+==========================================================
+Per la dashboard unificata con voce Live, notifiche e Accendi PC, vedi
+../agenda-worker/README.md. Le indicazioni sotto riguardano il vecchio
+telecomando cloud. Su un’installazione già attiva conserva i segreti
+esistenti e pubblica il Worker jarvis prima del Worker della dashboard.
+Che cosa ottieni
+  • Un indirizzo fisso (https://jarvis.TUO-NOME.workers.dev, o il tuo dominio) con la dashboard liquid glass.
+  • PC SPENTO o non collegato: parli o scrivi a "Jarvis cloud" (Gemini con la tua chiave). Risponde a voce
+    con la sintesi vocale del browser. Non può toccare il tuo PC.
+  • PC ACCESO: Jarvis sul PC si collega da solo al cloud. Nel PC premi REMOTE CONTROL: compare il QR e il codice personale.
+    Il codice casuale di 32 caratteri resta stabile su quel PC; il Worker conserva solo la sua impronta.
+  • Niente telefono sempre acceso, niente Termux, niente porte aperte nel router.
+
+Cosa serve
+  Un account Cloudflare gratuito, Node.js sul PC, la tua chiave API Gemini.
+
+Passi (nella cartella "cloud")
+  1.  npm install wrangler          (solo la prima volta)
+  2.  npx wrangler login
+  3.  python make_secrets.py        (ti chiede la chiave Gemini; scrive secrets.json)
+  4.  npx wrangler deploy           (crea il sito; stampa l'indirizzo)
+  5.  npx wrangler secret bulk secrets.json
+  6.  Cancella secrets.json
+  7.  Apri l'indirizzo e inserisci il codice mostrato in JARVIS sul PC.
+
+Collegare il PC (una volta)
+  a. pip install websocket-client
+  b. In remote/remote_config.json metti cloud_url (l'indirizzo del passo 4) e cloud_secret (stampato dal passo 3).
+  c. install(window) in Jarvis (se non c'è già, vedi README_REMOTO.txt): avvia anche il collegamento al cloud.
+  d. Riavvia Jarvis: nel cloud il badge in alto passa da CLOUD a PC.
+
+Limiti e sicurezza (da sapere)
+  • Il cloud non ha il tuo PC: finché Jarvis sul PC non è collegato, "Jarvis cloud" è solo chat e voce.
+  • La voce del cloud è la sintesi del browser, non Gemini Live: si capisce, ma suona diverso dal Jarvis del PC.
+    Il microfono ("Parlo") funziona su Chrome (Android/PC) e Safari (iPhone), non su Firefox.
+  • Il codice remoto è generato casualmente ed è diverso per ogni PC. Viaggia tramite HTTPS; il Worker conserva
+    solo la sua impronta. Non condividerlo; dopo 5 tentativi errati il sito applica un blocco progressivo per IP.
+  • Il sito usa la TUA chiave Gemini: c'è un tetto di 300 messaggi al giorno (DAILY_CHAT_LIMIT in wrangler.toml).
+  • Per disconnettere tutti i dispositivi: incrementa SESSION_EPOCH in wrangler.toml (es. "3") e rifai deploy.
+  • Il modello di chat è GEMINI_MODEL in wrangler.toml (gemini-3.1-flash-lite).
+  • Accendere il PC da remoto (Wake-on-LAN) richiede un dispositivo in casa: non è incluso qui. Il vecchio sistema
+    (cartella remote, gateway) resta valido se ti serve quel tasto.
+  • Piano gratuito di Cloudflare: i Durable Objects usati qui (SQLite) sono inclusi nel piano gratuito, ma controlla
+    i limiti attuali sul sito di Cloudflare.

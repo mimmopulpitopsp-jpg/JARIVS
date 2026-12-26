@@ -702,18 +702,44 @@ def _provider_call(model: str, contents, config, timeout_ms: int):
 
     llm = registry.build(pid, cfg)
     messages, temperature = _to_openai_messages(contents, config)
+    options = {}
+    if pid == "openai_compat@ollama" and isinstance(config, dict) and config.get("response_json_schema"):
+        options["response_format"] = {"type": "json_schema", "json_schema": {
+            "name": "coding", "schema": config["response_json_schema"]}}
     text_out, _calls = llm.complete(
         messages, tools=None,
         timeout=max(MIN_TIMEOUT_MS, int(timeout_ms)) / 1000.0,
-        temperature=temperature)
+        temperature=temperature, **options)
     if not (text_out or "").strip():
         raise RuntimeError("the provider returned an empty answer")
     return _Reply(text_out)
 
 
+def desktop_decision(model, prompt, screenshot, schema, timeout_ms=30000):
+    """Make one structured desktop decision without traversing the fallback ladder."""
+    contents = [prompt, {"inline_data": {"mime_type": "image/png", "data": screenshot}}]
+    if model == "qwen2.5vl:7b":
+        from providers.llm_openai import OpenAICompatLLM
+        local = OpenAICompatLLM(dict(base_url="http://127.0.0.1:11434/v1", model=model, vision=True))
+        messages, _ = _to_openai_messages(contents, None)
+        answer, _ = local.complete(
+            messages, tools=None, timeout=timeout_ms / 1000, temperature=0,
+            response_format={"type": "json_schema", "json_schema": {"name": "desktop", "schema": schema}},
+        )
+    elif model.startswith("gemini-"):
+        config = dict(temperature=0, response_mime_type="application/json", response_json_schema=schema,
+                      http_options={"retry_options": {"attempts": 1}})
+        with client(timeout_ms=timeout_ms) as cl:
+            answer = cl.models.generate_content(model=model, contents=contents, config=config).text
+    else:
+        raise ValueError("Modello desktop non supportato.")
+    return parse_json(answer or "")
+
+
 def call(contents, tier: str = FAST, config=None,
          timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "",
-         provider: str = "", vision: bool = False, extra_body: dict | None = None):
+         provider: str = "", vision: bool = False, extra_body: dict | None = None,
+         strict_provider: bool = False):
     """Run one generation, walking the ladder until one answers.
 
     `vision=True`: the request IS a picture (plugins written for Torvis pass
@@ -749,10 +775,21 @@ def call(contents, tier: str = FAST, config=None,
     # of the ladder stays behind it, so a service that is down still ends in an
     # answer rather than in nothing.
     if provider:
-        chosen = PROVIDER_PREFIX + provider
-        rungs = (chosen,) + tuple(r for r in rungs if r != chosen)
-        ladder = (chosen,) + tuple(m for m in ladder if m != chosen)
+        if provider == "gemini":
+            provider = ""
+            rungs = ()
+        else:
+            chosen = PROVIDER_PREFIX + provider
+            rungs = (chosen,) + tuple(r for r in rungs if r != chosen)
+            ladder = (chosen,) + tuple(m for m in ladder if m != chosen)
 
+    # Source code must stay with the provider authorized for the job.
+    if strict_provider:
+        if provider:
+            ladder = rungs = (PROVIDER_PREFIX + provider,)
+        else:
+            ladder = tuple(m for m in ladder if not m.startswith(PROVIDER_PREFIX) and m != LIVE)[:2]
+            rungs = ()
     if vision and not provider:
         # Gemini reads pictures; a provider the user added may not.
         ladder = tuple(m for m in ladder if not str(m).startswith(PROVIDER_PREFIX)) or ladder

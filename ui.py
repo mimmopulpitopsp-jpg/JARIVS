@@ -71,7 +71,7 @@ def _auto_ui_scale() -> float:
         user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
         hdc = user32.GetDC(0)
         try:
-            physical_h = gdi32.GetDeviceCaps(hdc, 117)      # DESKTOPVERTRES
+            physical_h = gdi32.GetDeviceCaps(hdc, 117)
         finally:
             user32.ReleaseDC(0, hdc)
         percent = ctypes.windll.shcore.GetScaleFactorForDevice(0) or 100
@@ -102,9 +102,12 @@ class JarvisUI:
         _apply_ui_scale()
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
+        from gui.style import px_font
+        self._app.setFont(px_font(13))
         self._win = MainWindow(face_path)
         self.root = _RootShim(self._app)
-        self._win.show()
+        from gui.displays import place_dashboard
+        place_dashboard(self._win)
 
     @property
     def muted(self) -> bool:
@@ -136,12 +139,47 @@ class JarvisUI:
         self._win.on_remote_clicked = cb
 
     @property
+    def on_remote_disconnect(self):
+        return self._win.on_remote_disconnect
+
+    @on_remote_disconnect.setter
+    def on_remote_disconnect(self, cb):
+        self._win.on_remote_disconnect = cb
+
+    @property
+    def on_remote_sleep(self):
+        return self._win.on_remote_sleep
+
+    @on_remote_sleep.setter
+    def on_remote_sleep(self, cb):
+        self._win.on_remote_sleep = cb
+
+    @property
+    def on_remote_wake(self):
+        return self._win.on_remote_wake
+
+    @on_remote_wake.setter
+    def on_remote_wake(self, cb):
+        self._win.on_remote_wake = cb
+
+    def start_remote_control(self) -> None:
+        self._win._remote_setup_sig.emit()
+
+    @property
     def on_file_selected(self):
         return self._win.on_file_selected
 
     @on_file_selected.setter
     def on_file_selected(self, cb):
         self._win.on_file_selected = cb
+
+    @property
+    def on_voice_reset(self):
+        return self._win.on_voice_reset
+
+    @on_voice_reset.setter
+    def on_voice_reset(self, cb):
+        self._win.on_voice_reset = cb
 
     @property
     def on_interrupt(self):
@@ -166,6 +204,7 @@ class JarvisUI:
     @on_audio_device_change.setter
     def on_audio_device_change(self, cb):
         self._win.on_audio_device_change = cb
+
 
     def show_confirm(self, title: str, detail: str) -> None:
         """Thread-safe: raise the irreversible-action gate. Called from action
@@ -262,6 +301,9 @@ class JarvisUI:
 
     def set_state(self, state: str):
         self._win._state_sig.emit(state)
+
+    def stream_caption(self, text: str):
+        self._win._caption_sig.emit(text)
 
     def write_log(self, text: str):
         self._win._log_sig.emit(text)

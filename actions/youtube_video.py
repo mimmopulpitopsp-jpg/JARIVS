@@ -62,48 +62,30 @@ def _get_api_key() -> str:
         return json.load(f)["gemini_api_key"]
 
 
-def _open_url(url: str) -> None:
-    try:
-        if is_mac():
-            subprocess.Popen(["open", url])
-        elif is_linux():
-            subprocess.Popen(["xdg-open", url])
-        else:
-            subprocess.Popen(["cmd", "/c", "start", "", url], shell=False)
-    except Exception as e:
-        print(f"[YouTube] ⚠️ open_url failed: {e}")
-
 def _scrape_first_video_url(query: str) -> str | None:
-
+    """Only take IDs from actual video results, ignoring prerolls and shelves."""
     if not _REQUESTS_OK:
         return None
-
-    search_url = (
-        f"https://www.youtube.com/results"
-        f"?search_query={quote_plus(query)}"
-        f"&sp={_YT_VIDEO_FILTER}"
-    )
-
     try:
-        r    = requests.get(search_url, headers=HEADERS, timeout=10)
-        html = r.text
-
-        video_ids = re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
-
-        seen = set()
-        for vid in video_ids:
-            if vid in seen:
+        response = requests.get(
+            "https://www.youtube.com/results?search_query=" + quote_plus(query)
+            + "&sp=" + _YT_VIDEO_FILTER, headers=HEADERS, timeout=(1.5, 2.5))
+        response.raise_for_status()
+        html = response.text
+        for match in re.finditer(r'"videoRenderer"\s*:\s*\{', html):
+            try:
+                item, _ = json.JSONDecoder().raw_decode(html, match.end()-1)
+            except ValueError:
                 continue
-            seen.add(vid)
-
-            if f'/shorts/{vid}' in html:
-                continue
-            return f"https://www.youtube.com/watch?v={vid}"
-
-    except Exception as e:
-        print(f"[YouTube] ⚠️ scrape_first_video_url failed: {e}")
-
+            vid = str(item.get("videoId", ""))
+            if (re.fullmatch(r"[A-Za-z0-9_-]{11}", vid)
+                    and item.get("isPlayable") is not False
+                    and f"/shorts/{vid}" not in html):
+                return f"https://www.youtube.com/watch?v={vid}"
+    except requests.RequestException:
+        pass
     return None
+
 
 def _extract_video_id(url: str) -> str | None:
     match = re.search(
@@ -282,30 +264,12 @@ def _scrape_trending(region: str = "TR", max_results: int = 8) -> list[dict]:
         return []
 
 def _handle_play(parameters: dict, player) -> str:
-    query = parameters.get("query", "").strip()
+    from actions.video_player import _open_youtube_in_browser
+    query = str(parameters.get("url") or parameters.get("query")
+                or parameters.get("source") or "").strip()
     if not query:
-        return "Please tell me what you'd like to watch, sir."
-
-    if player:
-        player.write_log(f"[YouTube] Searching: {query}")
-
-    print(f"[YouTube] 🔍 Scraping first non-Shorts video for: {query}")
-
-    video_url = _scrape_first_video_url(query)
-
-    if video_url:
-        print(f"[YouTube] ▶️ Opening: {video_url}")
-        _open_url(video_url)
-        return f"Playing: {query}"
-
-    print(f"[YouTube] ⚠️ Scrape failed, opening filtered search page")
-    fallback_url = (
-        f"https://www.youtube.com/results"
-        f"?search_query={quote_plus(query)}"
-        f"&sp={_YT_VIDEO_FILTER}"
-    )
-    _open_url(fallback_url)
-    return f"Opened YouTube search for: {query} (manual selection required)"
+        return "Quale video vuoi vedere?"
+    return _open_youtube_in_browser(query)
 
 
 def _handle_summarize(parameters: dict, player, speak) -> str:
@@ -444,7 +408,7 @@ def youtube_video(
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "youtube_video",
-    "description": "Controls YouTube. Use for: playing videos, summarizing a video's content, getting video info, or showing trending videos.",
+    "description": "YouTube browser playback by title or link (play), summarizing a video's content, getting video info, or showing trending videos.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -466,7 +430,7 @@ TOOL = {
             },
             "url": {
                 "type": "STRING",
-                "description": "Video URL for get_info action"
+                "description": "Video URL for play or get_info"
             }
         },
         "required": []

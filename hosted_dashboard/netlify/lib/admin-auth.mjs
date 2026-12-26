@@ -19,17 +19,18 @@ function tokenClaims(token) {
 }
 
 export async function requireMfaAdmin(request) {
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return { response: json(401, { error: "Sign in first." }) };
+  const claims = tokenClaims(token);
+  if (!claims || claims.aal !== "aal2") {
+    return { response: json(403, { error: "Admin MFA is required." }) };
+  }
+
   const url = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !anonKey || !serviceKey) {
     return { response: json(503, { error: "Account service is not configured." }) };
-  }
-
-  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  const claims = tokenClaims(token);
-  if (!claims || claims.aal !== "aal2") {
-    return { response: json(403, { error: "Admin MFA is required." }) };
   }
 
   const publicClient = createClient(url, anonKey, {

@@ -1,0 +1,310 @@
+{
+ "interactionModel": {
+  "languageModel": {
+   "invocationName": "jarvis",
+   "intents": [
+    {
+     "name": "AMAZON.CancelIntent",
+     "samples": []
+    },
+    {
+     "name": "AMAZON.HelpIntent",
+     "samples": []
+    },
+    {
+     "name": "AMAZON.StopIntent",
+     "samples": []
+    },
+    {
+     "name": "AMAZON.FallbackIntent",
+     "samples": []
+    },
+    {
+     "name": "AMAZON.NavigateHomeIntent",
+     "samples": []
+    },
+    {
+     "name": "AskJarvisIntent",
+     "slots": [
+      {
+       "name": "query",
+       "type": "AMAZON.SearchQuery"
+      }
+     ],
+     "samples": [
+      "dimmi {query}",
+      "fammi {query}",
+      "vorrei {query}",
+      "per favore {query}",
+      "puoi {query}",
+      "controlla {query}",
+      "cerca {query}",
+      "ricordami {query}",
+      "organizza {query}",
+      "scrivi {query}",
+      "leggi {query}",
+      "{query} per favore"
+     ]
+    },
+    {
+     "name": "StatoIntent",
+     "samples": [
+      "come e' andata",
+      "com'e' andata",
+      "a che punto sei",
+      "hai finito",
+      "dimmi il risultato"
+     ]
+    },
+    {
+     "name": "TurnOnIntent",
+     "slots": [
+      {
+       "name": "target",
+       "type": "NOME_DISPOSITIVO"
+      }
+     ],
+     "samples": [
+      "accendi {target}",
+      "accendi la {target}",
+      "accendi il {target}",
+      "accendi lo {target}",
+      "accendi le {target}",
+      "accendi i {target}",
+      "accendi l' {target}",
+      "attiva {target}",
+      "attiva la {target}",
+      "attiva il {target}",
+      "attiva lo {target}",
+      "attiva le {target}",
+      "attiva i {target}",
+      "attiva l' {target}",
+      "accendimi {target}",
+      "accendimi la {target}",
+      "accendimi il {target}",
+      "accendimi lo {target}",
+      "accendimi le {target}",
+      "accendimi i {target}",
+      "accendimi l' {target}"
+     ]
+    },
+    {
+     "name": "TurnOffIntent",
+     "slots": [
+      {
+       "name": "target",
+       "type": "NOME_DISPOSITIVO"
+      }
+     ],
+     "samples": [
+      "spegni {target}",
+      "spegni la {target}",
+      "spegni il {target}",
+      "spegni lo {target}",
+      "spegni le {target}",
+      "spegni i {target}",
+      "spegni l' {target}",
+      "disattiva {target}",
+      "disattiva la {target}",
+      "disattiva il {target}",
+      "disattiva lo {target}",
+      "disattiva le {target}",
+      "disattiva i {target}",
+      "disattiva l' {target}",
+      "spegnimi {target}",
+      "spegnimi la {target}",
+      "spegnimi il {target}",
+      "spegnimi lo {target}",
+      "spegnimi le {target}",
+      "spegnimi i {target}",
+      "spegnimi l' {target}"
+     ]
+    },
+    {
+     "name": "OpenIntent",
+     "slots": [
+      {
+       "name": "target",
+       "type": "NOME_DISPOSITIVO"
+      }
+     ],
+     "samples": [
+      "apri {target}",
+      "apri la {target}",
+      "apri il {target}",
+      "apri lo {target}",
+      "apri le {target}",
+      "apri i {target}",
+      "apri l' {target}",
+      "alza {target}",
+      "alza la {target}",
+      "alza il {target}",
+      "alza lo {target}",
+      "alza le {target}",
+      "alza i {target}",
+      "alza l' {target}",
+      "solleva {target}",
+      "solleva la {target}",
+      "solleva il {target}",
+      "solleva lo {target}",
+      "solleva le {target}",
+      "solleva i {target}",
+      "solleva l' {target}"
+     ]
+    },
+    {
+     "name": "CloseIntent",
+     "slots": [
+      {
+       "name": "target",
+       "type": "NOME_DISPOSITIVO"
+      }
+     ],
+     "samples": [
+      "chiudi {target}",
+      "chiudi la {target}",
+      "chiudi il {target}",
+      "chiudi lo {target}",
+      "chiudi le {target}",
+      "chiudi i {target}",
+      "chiudi l' {target}",
+      "abbassa {target}",
+      "abbassa la {target}",
+      "abbassa il {target}",
+      "abbassa lo {target}",
+      "abbassa le {target}",
+      "abbassa i {target}",
+      "abbassa l' {target}"
+     ]
+    },
+    {
+     "name": "SetLevelIntent",
+     "slots": [
+      {
+       "name": "target",
+       "type": "NOME_DISPOSITIVO"
+      },
+      {
+       "name": "level",
+       "type": "AMAZON.NUMBER"
+      }
+     ],
+     "samples": [
+      "imposta {target} al {level} per cento",
+      "imposta la {target} al {level} per cento",
+      "imposta il {target} al {level} per cento",
+      "imposta lo {target} al {level} per cento",
+      "imposta le {target} al {level} per cento",
+      "imposta i {target} al {level} per cento",
+      "imposta l' {target} al {level} per cento",
+      "metti {target} al {level} per cento",
+      "metti la {target} al {level} per cento",
+      "metti il {target} al {level} per cento",
+      "metti lo {target} al {level} per cento",
+      "metti le {target} al {level} per cento",
+      "metti i {target} al {level} per cento",
+      "metti l' {target} al {level} per cento",
+      "regola {target} al {level} per cento",
+      "regola la {target} al {level} per cento",
+      "regola il {target} al {level} per cento",
+      "regola lo {target} al {level} per cento",
+      "regola le {target} al {level} per cento",
+      "regola i {target} al {level} per cento",
+      "regola l' {target} al {level} per cento"
+     ]
+    },
+    {
+     "name": "SetTemperatureIntent",
+     "slots": [
+      {
+       "name": "target",
+       "type": "NOME_DISPOSITIVO"
+      },
+      {
+       "name": "degrees",
+       "type": "AMAZON.NUMBER"
+      }
+     ],
+     "samples": [
+      "imposta {target} a {degrees} gradi",
+      "imposta la {target} a {degrees} gradi",
+      "imposta il {target} a {degrees} gradi",
+      "imposta lo {target} a {degrees} gradi",
+      "imposta le {target} a {degrees} gradi",
+      "imposta i {target} a {degrees} gradi",
+      "imposta l' {target} a {degrees} gradi",
+      "metti {target} a {degrees} gradi",
+      "metti la {target} a {degrees} gradi",
+      "metti il {target} a {degrees} gradi",
+      "metti lo {target} a {degrees} gradi",
+      "metti le {target} a {degrees} gradi",
+      "metti i {target} a {degrees} gradi",
+      "metti l' {target} a {degrees} gradi",
+      "regola {target} a {degrees} gradi",
+      "regola la {target} a {degrees} gradi",
+      "regola il {target} a {degrees} gradi",
+      "regola lo {target} a {degrees} gradi",
+      "regola le {target} a {degrees} gradi",
+      "regola i {target} a {degrees} gradi",
+      "regola l' {target} a {degrees} gradi",
+      "imposta la temperatura a {degrees} gradi",
+      "metti la temperatura a {degrees} gradi"
+     ]
+    },
+    {
+     "name": "SceneIntent",
+     "slots": [
+      {
+       "name": "scenario",
+       "type": "NOME_SCENARIO"
+      }
+     ],
+     "samples": [
+      "avvia lo scenario {scenario}",
+      "esegui lo scenario {scenario}",
+      "attiva lo scenario {scenario}",
+      "avvia scenario {scenario}",
+      "metti lo scenario {scenario}"
+     ]
+    }
+   ],
+   "types": [
+    {
+     "name": "NOME_DISPOSITIVO",
+     "values": [
+      {
+       "name": {
+        "value": "RGB Strip Lights"
+       }
+      }
+     ]
+    },
+    {
+     "name": "NOME_SCENARIO",
+     "values": [
+      {
+       "name": {
+        "value": "buonanotte"
+       }
+      },
+      {
+       "name": {
+        "value": "buongiorno"
+       }
+      },
+      {
+       "name": {
+        "value": "cinema"
+       }
+      },
+      {
+       "name": {
+        "value": "fuori casa"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,4 +1,6 @@
 """Server locale condiviso (solo 127.0.0.1) per Holo Desk, God Eye e Body Lab."""
+import math
+from datetime import date
 import json, threading, time, traceback, webbrowser
 from collections import Counter, deque
 from urllib.parse import parse_qsl, urlsplit
@@ -7,7 +9,10 @@ from pathlib import Path
 import psutil, requests
 
 ROOT, PORT = Path(__file__).parent, 8765
+MUSCLES = ("petto", "dorso", "spalle", "bicipiti", "tricipiti", "addome", "glutei", "quadricipiti", "femorali", "polpacci")
+_workout_lock = threading.RLock()
 LOG = ROOT / "workouts.json"
+RUN_LOG = ROOT.parents[1] / "memory" / "body_runs.json"
 _server, _flights = None, {"t": 0, "d": {"live": False, "f": []}}
 focus = {"muscle": "", "answer": "", "n": 0}
 remote, _cond = {
@@ -69,13 +74,69 @@ def stream_events():
             f"data: {json.dumps(m)}\n\n" for m in out
         ).encode() or b": ok\n\n"
 
-def save_workout(muscle: str, reps: int, kg: float):
+def _number(value, minimum, maximum, integer=False):
+    if isinstance(value, bool):
+        raise ValueError("Valori allenamento non validi")
+    n = float(str(value).replace(",", "."))
+    if not math.isfinite(n) or not minimum <= n <= maximum or (integer and not n.is_integer()):
+        raise ValueError("Valori allenamento non validi")
+    return int(n) if integer else n
+
+
+def save_workout(muscle, reps, kg, sets=1, exercise="", heart_rate=0):
+    muscle = str(muscle).strip().lower()
+    if muscle not in MUSCLES:
+        raise ValueError("Muscolo non riconosciuto")
     row = {
-        "exercise": muscle, "muscle": muscle, "sets": 1, "reps": reps,
-        "weight_kg": kg, "heart_rate": 0, "time": time.time(),
+        "exercise": " ".join(str(exercise or "").split())[:80] or muscle,
+        "muscle": muscle, "sets": _number(sets, 1, 999, True),
+        "reps": _number(reps, 1, 9999, True), "weight_kg": _number(kg, 0, 9999),
+        "heart_rate": _number(heart_rate, 0, 999, True), "time": time.time(),
     }
-    append_workout(row)
-    focus.update(muscle=muscle)
+    with _workout_lock:
+        append_workout(row)
+        set_focus(muscle)
+    return row
+
+
+def set_focus(muscle, answer=""):
+    with _workout_lock:
+        focus.update(muscle=muscle, answer=answer, n=focus["n"] + 1)
+
+
+def body_snapshot():
+    with _workout_lock:
+        return {"log": workouts(), "focus": dict(focus), "muscles": MUSCLES, "runs": runs()}
+
+
+def runs():
+    with _workout_lock:
+        try:
+            rows = json.loads(RUN_LOG.read_text("utf-8"))
+        except FileNotFoundError:
+            return []
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ValueError("Storico corse non leggibile")
+        return sorted(rows, key=lambda r: r["day"])
+
+
+def save_run(data):
+    """Only store 7 km elapsed time and local date. Discard any extra fields."""
+    from core.tasks.store import write_json
+    if not isinstance(data, dict):
+        raise ValueError("Corsa non valida")
+    day = date.fromisoformat(str(data.get("day") or date.today()))
+    if day > date.today():
+        raise ValueError("Data futura")
+    seconds = _number(data.get("seconds"), 1, 86399, True)
+    row = {"day": day.isoformat(), "seconds": seconds}
+    with _workout_lock:
+        entries = runs()
+        if row in entries:
+            return False
+        write_json(RUN_LOG, entries + [row])
+    return True
+
 
 def control_media(action: str):
     key = {
@@ -87,13 +148,23 @@ def control_media(action: str):
         pyautogui.press(key)
 
 def workouts():
-    try: return json.loads(LOG.read_text("utf-8"))
-    except Exception: return []
+    with _workout_lock:
+        try:
+            rows = json.loads(LOG.read_text("utf-8"))
+        except FileNotFoundError:
+            return []
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError("Storico non leggibile. File originale conservato.")
+        return rows
+
 
 def append_workout(row: dict):
+    from core.tasks.store import write_json
     if not isinstance(row, dict):
         raise TypeError("workout entry must be an object")
-    LOG.write_text(json.dumps(workouts() + [row]), "utf-8")
+    with _workout_lock:
+        write_json(LOG, workouts() + [row])
+
 
 _token = {"v": "", "exp": 0}
 
@@ -144,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, code, body, kind="text/plain"):
         self.send_response(code)
-        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Type", kind if kind == "model/gltf-binary" else kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -166,11 +237,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.headers.get("Host", "").split(":")[0] not in ("127.0.0.1", "localhost"):
                 return self.reply(403, b"vietato")
-            if self.path.split("?")[0] != "/api/state" or self.headers.get("X-Holo") != "1":
+            path = self.path.split("?")[0]
+            if path not in ("/api/state", "/api/run") or self.headers.get("X-Holo") != "1":
                 return self.reply(404, b"not found")
             length = int(self.headers.get("Content-Length", "0"))
             if length <= 0 or length > 65536:
                 return self.reply(400, b"invalid state size")
+            if path == "/api/run":
+                saved = save_run(json.loads(self.rfile.read(length)))
+                return self.reply(200, json.dumps({"saved": saved}).encode(), "application/json")
             if not from_desk(json.loads(self.rfile.read(length))):
                 return self.reply(400, b"invalid state")
             self.reply(204, b"")
@@ -196,13 +271,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, b"ok")
             if p == "/api/log" and self.headers.get("X-Holo") == "1":
                 q = dict(parse_qsl(urlsplit(self.path).query))
-                save_workout(q["muscle"], int(q["reps"]), float(q["kg"]))
+                try:
+                    save_workout(q["muscle"], q["reps"], q["kg"], q.get("sets", 1), q.get("exercise", ""))
+                except (KeyError, ValueError):
+                    return self.reply(400, b"Serie non valida")
                 return self.reply(200, b"ok")
             api = {"/api/stats": stats, "/api/flights": flights,
-                   "/api/body": lambda: {"log": workouts(), "focus": focus}}
+                   "/api/body": body_snapshot}
             if p in api:
                 return self.reply(200, json.dumps(api[p]()).encode(), "application/json")
             f = ROOT / Path(p).name
+            if f.name == "athlete.glb" and f.is_file():
+                return self.reply(200, f.read_bytes(), "model/gltf-binary")
             if f.suffix not in (".html", ".js") or not f.is_file():
                 return self.reply(404, f"File mancante: {f}".encode())
             self.reply(200, f.read_bytes(), "text/html" if f.suffix == ".html" else "text/javascript")

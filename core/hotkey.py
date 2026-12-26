@@ -58,6 +58,66 @@ _POLL_HZ = 30.0
 _DEBOUNCE_S = 0.06
 
 
+class EscapeStop:
+    """Watch for a global Escape press on Windows."""
+
+    def __init__(self, on_press: Callable[[], None]):
+        self._on_press = on_press
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._scope = "window"
+
+    @property
+    def scope(self) -> str:
+        return self._scope
+
+    def start(self) -> str:
+        self.stop()
+        self._stop.clear()
+        if _OS == "Windows" and self._can_poll():
+            self._scope = "global"
+            self._thread = threading.Thread(
+                target=self._poll_loop, name="escape-stop", daemon=True)
+            self._thread.start()
+        else:
+            self._scope = "window"
+        return self._scope
+
+    def stop(self) -> None:
+        self._stop.set()
+        thread, self._thread = self._thread, None
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=1.0)
+
+    @staticmethod
+    def _can_poll() -> bool:
+        try:
+            import ctypes
+            ctypes.windll.user32.GetAsyncKeyState  # noqa: B018
+            return True
+        except Exception:
+            return False
+
+    def _poll_loop(self) -> None:
+        import ctypes
+        user32 = ctypes.windll.user32
+        was_down = False
+        period = 1.0 / _POLL_HZ
+        while not self._stop.is_set():
+            try:
+                down = bool(user32.GetAsyncKeyState(0x1B) & 0x8000)
+            except Exception:
+                self._scope = "window"
+                break
+            if down and not was_down:
+                try:
+                    self._on_press()
+                except Exception:
+                    pass
+            was_down = down
+            self._stop.wait(period)
+
+
 def chord_label(chord=DEFAULT_CHORD) -> str:
     """Human-readable name of the chord, for the UI and the logs."""
     return "+".join(_QT_NAME.get(k, k.title()) for k in chord)

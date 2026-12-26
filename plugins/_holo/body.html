@@ -1,49 +1,103 @@
-<title>Body Lab</title><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#05020f;color:#cfe8ff;font:14px Bahnschrift,"DIN Alternate",sans-serif}.box{position:fixed;left:16px;top:16px;max-width:300px;padding:12px;border-left:2px solid #6a2bff;background:#12083099}</style>
-<div class="box"><b>Body Lab</b><div id="sum"></div><p id="ans"></p></div>
-<script type="module">
-import {THREE,stage,glow} from './holo.js';
-const holoRemote=location.pathname.startsWith('/holo/');
-const apiUrl=holoRemote?'/holo/api/body':'/api/body';
-const apiHeaders=()=>holoRemote?{'X-Jarvis-Token':sessionStorage.getItem('jarvis_token')||''}:{};
-const {g,c,r}=stage(5), parts=[];
-function add(name,geo){const m=new THREE.Mesh(geo,glow(0x4b6bff,.7));m.name=name;g.add(m);parts.push(m);
-  m.add(new THREE.LineSegments(new THREE.WireframeGeometry(geo),new THREE.LineBasicMaterial({color:0x6fa8ff,transparent:true,opacity:.07})));return m}
-// solido di rotazione con profilo muscolare, teso tra due punti
-function limb(name,A,B,radii,depth=1){const a=new THREE.Vector3(...A),d=new THREE.Vector3(...B).sub(a);
-  const curve=new THREE.SplineCurve(radii.map((r,i)=>new THREE.Vector2(r,i/(radii.length-1))));
-  const geo=new THREE.LatheGeometry(curve.getPoints(24).map(p=>new THREE.Vector2(Math.max(.001,p.x),p.y)),22);geo.scale(1,d.length(),depth);
-  const m=add(name,geo);m.position.copy(a);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m}
-function pad(name,x,y,z,sx,sy,sz){const m=add(name,new THREE.SphereGeometry(1,22,18));m.position.set(x,y,z);m.scale.set(sx,sy,sz)}
-pad('testa',0,1.54,0,.16,.21,.18); limb('collo',[0,1.2,0],[0,1.4,0],[.11,.075,.08]);
-limb('addome',[0,.1,0],[0,.68,0],[.22,.19,.2,.24],.6); limb('dorso',[0,.6,-.03],[0,1.2,-.03],[.2,.31,.33,.1],.5);
-pad('bacino',0,.07,0,.25,.15,.14);
-for(const s of [-1,1]){
-  pad('petto',s*.14,.93,.12,.17,.12,.07); pad('spalle',s*.4,1.02,0,.13,.15,.13);
-  limb('bicipiti',[s*.45,.98,.025],[s*.55,.46,.025],[.05,.075,.09,.045],.8); limb('tricipiti',[s*.45,.98,-.035],[s*.55,.46,-.025],[.05,.085,.07,.04],.7);
-  limb('avambraccio',[s*.55,.47,0],[s*.66,-.05,.03],[.055,.08,.055,.032],.85);
-  pad('mano',s*.675,-.12,.035,.045,.08,.025);
-  for(let f=0;f<4;f++) limb('mano',[s*(.645+f*.022),-.17,.035],[s*(.65+f*.028),-.29,.045],[.012,.011,.006]);
-  pad('glutei',s*.12,.02,-.09,.13,.15,.11);
-  limb('quadricipiti',[s*.15,.05,.025],[s*.18,-.8,.01],[.11,.135,.11,.06],.85); limb('femorali',[s*.15,0,-.04],[s*.18,-.8,-.025],[.09,.11,.08,.045],.75);
-  limb('polpacci',[s*.18,-.8,0],[s*.19,-1.58,0],[.065,.105,.065,.04]);
-  pad('piede',s*.19,-1.64,.07,.075,.05,.15);
-}
-let log=[], sel='', seen=0;
-const vol=a=>a.reduce((t,w)=>t+w.sets*w.reps*w.weight_kg,0);
-function paint(){
-  const week=log.filter(w=>Date.now()/1000-w.time<604800), max=Math.max(1,...parts.map(p=>vol(week.filter(w=>w.muscle===p.name))));
-  for(const p of parts){const a=week.filter(w=>w.muscle===p.name), h=vol(a)/max;
-    p.material.uniforms.c.value.set(p.name===sel?0x3dffb0:a.length?new THREE.Color(0xffb020).lerp(new THREE.Color(0xff2d55),h):0x4b6bff);
-    p.material.uniforms.a.value=p.name===sel?1.4:a.length?1.1:.7}
-  const mine=sel?week.filter(w=>w.muscle===sel):week, last=mine.at(-1);
-  sum.innerText=`${sel||'Tutto il corpo'}, ultimi 7 giorni\nSerie: ${mine.reduce((t,w)=>t+w.sets,0)}\nVolume: ${vol(mine)} kg`+
-    (last?`\nUltimo: ${last.exercise} ${last.sets}×${last.reps}, ${last.weight_kg} kg`+(last.heart_rate?`, ${last.heart_rate} bpm`:''):'\nDi’ a JARVIS una serie per iniziare.');
-}
-r.domElement.onclick=e=>{const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),c);
-  sel=ray.intersectObjects(parts,false)[0]?.object.name||'';paint()};
-async function poll(){try{const response=await fetch(apiUrl,{headers:apiHeaders()});if(!response.ok)throw Error(`HTTP ${response.status}`);
-  const d=await response.json(),fresh=d.log.length!==log.length||d.focus.n!==seen;log=d.log;
-  if(fresh){sel=d.focus.muscle;seen=d.focus.n;ans.textContent=d.focus.answer}paint()}
-  catch(error){sum.textContent=`Dati Body Lab non disponibili (${error.message}).`}}
-poll(); setInterval(poll,2000);
-</script>
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Body Lab · Jarvis</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e9f4ff;background:#080e18;font:15px "Segoe UI",sans-serif;--mint:#61f3cc;--line:#24364b;--dim:#a3b6cb}
+main{max-width:1180px;margin:auto;padding:clamp(14px,3vw,40px)}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:20px}h1,h2,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:18px;font-weight:600}
+small,label,li span,#message{font-size:13px;color:var(--dim)}.tag{font:bold 11px monospace;letter-spacing:2px;color:var(--mint)}
+.grid{display:grid;grid-template-columns:1.04fr 1fr;gap:20px}
+section,aside{border:1px solid var(--line);border-radius:20px;background:#0e1929;padding:20px;min-width:0}
+aside{background:radial-gradient(ellipse at 50% 45%,#294961,#101c2c 60%,#0d1624);display:flex;flex-direction:column}
+#view{position:relative;min-height:440px;flex:1;background:repeating-linear-gradient(0deg,#a4e1ff0b 0 1px,transparent 1px 9%);isolation:isolate}
+#view:before{content:"";position:absolute;bottom:1%;left:25%;width:50%;height:6%;border-radius:50%;border:1px solid #61f3cc77;background:#61f3cc12;box-shadow:0 0 26px #61f3cc22;z-index:-1}
+canvas{position:absolute;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#load{position:absolute;inset:40% 15% auto;text-align:center;color:var(--dim)}
+.stack{display:grid;gap:16px;min-width:0}.stats,.inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:15px 0}
+.stats b{display:block;color:var(--mint);font-size:clamp(18px,2.4vw,27px);overflow-wrap:anywhere}
+button,input,select{border:1px solid #33475e;background:#101e31;color:inherit;font:inherit;border-radius:10px;padding:10px;min-width:0}
+button,select{cursor:pointer}button:hover,select:hover{border-color:var(--mint)}
+input,select{width:100%;margin-top:5px;color:white}label{min-width:0;display:block}
+#muscle{width:55%;margin:0;text-transform:capitalize}button.primary{background:var(--mint);color:#08261f;font-weight:650;width:100%}button:disabled{opacity:.5}
+#chart{display:flex;gap:8px;text-align:center}#chart div{flex:1}#chart i{height:44px;display:flex;align-items:end}#chart em{width:100%;background:#6094d4;border-radius:5px;min-height:2px}#chart div:last-child em{background:var(--mint)}
+#history{max-height:160px;overflow:auto;list-style:none;padding:0;margin:6px 0 0}
+li{padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}li span{display:block;margin-top:3px}
+#timer{font:600 23px monospace;color:var(--mint)}#message,#answer{margin-top:8px;overflow-wrap:anywhere}
+#answer:empty,#message:empty{display:none}.turn{justify-content:center;flex-wrap:wrap}
+@media(max-width:750px){.grid{grid-template-columns:1fr}#view{min-height:clamp(225px,46vh,415px)}section,aside{padding:14px}header{margin-bottom:10px}h1{font-size:24px}.tag{letter-spacing:1px}.grid,.stack{gap:12px}}
+</style>
+<style>
+[hidden]{display:none!important}
+nav{display:flex;gap:6px;margin-bottom:16px}nav button{flex:1}
+nav button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#133637}
+.plan{line-height:1.55}.plan p{margin:10px 0}.plan b{color:var(--mint)}
+#roundTime{font:600 36px monospace;color:var(--mint)}#roundTitle{margin:12px 0}
+.runFields{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:8px;margin:12px 0}
+#runHistory{list-style:none;padding:0;max-height:160px;overflow:auto}
+#gpx{margin:6px 0 12px;font-size:13px}
+@media(max-width:750px){nav button{padding:10px 4px;font-size:13px}.grid:has(#strength[hidden]) aside{order:2}.runFields input{padding:8px 4px}}
+</style>
+<main>
+<header><div><span class="tag">JARVIS / TRAINING</span><h1>Body Lab</h1></div><small id="status" role="status">Connessione…</small></header>
+<nav aria-label="Allenamento">
+<button data-tab="running">Corsa 7 km</button><button data-tab="muay_thai">Muay Thai</button><button data-tab="strength">Forza e serie</button>
+</nav>
+<div class="grid">
+<aside>
+<div class="line"><h2>Vista 3D</h2><select id="muscle" aria-label="Gruppo muscolare"><option value="">Tutto il corpo</option></select></div>
+<div id="view"><div id="load">Caricamento modello…</div></div>
+<div class="line turn"><button id="front">Fronte</button><button id="back">Retro</button><button id="reset">Ripristina</button></div>
+<small style="text-align:center;margin-top:12px">Trascina per ruotare · Tocca una zona per filtrare</small>
+<p id="answer"></p>
+</aside>
+<div id="running" class="stack">
+<section><div class="line"><h2>Tempi sui 7 km</h2><small>Pause incluse</small></div>
+<div class="stats"><div><small>Record</small><b id="best">—</b></div><div><small>Ultima</small><b id="latest">—</b></div><div><small>Passo / km</small><b id="pace">—</b></div></div>
+<p id="gap"></p><ul id="runHistory"></ul>
+<form id="runForm"><div class="runFields">
+<label>Data<input id="day" type="date" required></label>
+<label>Minuti<input id="minutes" type="number" min="0" max="1439" required></label>
+<label>Secondi<input id="seconds" type="number" min="0" max="59" value="0" required></label></div>
+<label>Importa GPX da Strava · primi 7 km stimati<input id="gpx" type="file" accept=".gpx"></label>
+<button id="saveRun" class="primary">Salva tempo sui 7 km</button>
+<p id="runInfo" role="status"></p></form></section>
+<section class="plan"><h2>Le tre uscite</h2>
+<p><b>Martedì</b> · Corsa facile, a un ritmo che ti permette di parlare.</p>
+<p><b>Giovedì</b> · Se sei già a tuo agio sui 7 km, dopo 10 minuti facili alterna 3 volte 1 minuto più brillante e 2 minuti lenti. Chiudi piano.</p>
+<p><b>Sabato</b> · Ritmo regolare. Se stai bene, chiudi l’ultimo km in progressione controllata.</p>
+<small>Arriva gradualmente a 7 km. Alterna corsa e cammino se serve. Confronta i tempi su percorsi simili, senza cercare il record a ogni uscita.</small>
+</section></div>
+<div id="muay_thai" class="stack" hidden>
+<section><span class="tag">TECNICA A VUOTO / 16 MIN</span>
+<h2 id="roundTitle"></h2><div class="line"><output id="roundTime"></output><button id="roundToggle">Avvia</button><button id="roundReset">Reset</button></div></section>
+<section class="plan"><h2>Muay Thai · Senza contatto</h2>
+<p><b>Lunedì o venerdì</b> · Una seduta leggera. Se ti alleni già in palestra, conta quella come seduta.</p>
+<p><b>5 min</b> · Cammina sul posto, mobilizza caviglie, anche e spalle.</p>
+<p><b>Round 1</b> · Guardia alta, passi brevi avanti, indietro e laterali. Mantieni la distanza tra i piedi.</p>
+<p><b>Round 2</b> · Jab e diretto a vuoto, lenti. Torna in guardia dopo ogni sequenza.</p>
+<p><b>Round 3</b> · Solleva un ginocchio alla volta, controlla l’equilibrio e riappoggia il piede. Alterna con passi laterali.</p>
+<p><b>2 min per round</b> · 1 minuto di pausa tra round. Termina con 3 minuti di camminata e respirazione tranquilla.</p>
+<small>Prova le tecniche con un istruttore. Tieni almeno un giorno di riposo completo a settimana. Fermati se senti dolore o capogiri.</small>
+</section></div>
+<div id="strength" class="stack" hidden>
+<section><div class="line"><h2>Ultimi 7 giorni</h2><small id="scope"></small></div>
+<div class="stats"><div><small>Serie</small><b id="sets">0</b></div><div><small>Ripetizioni</small><b id="reps">0</b></div><div><small>Volume · kg</small><b id="volume">0</b></div></div>
+<div id="chart" aria-label="Serie per giorno"></div></section>
+<section>
+<h2>Registra esercizio</h2>
+<form id="entry">
+<label style="margin-top:10px">Esercizio<input name="exercise" maxlength="80" placeholder="Es. Panca piana"></label>
+<div class="inputs"><label>Serie<input type="number" name="sets" min="1" max="999" value="1" required></label>
+<label>Ripetizioni<input type="number" name="reps" min="1" max="9999" required></label>
+<label>Peso · kg<input type="number" name="kg" min="0" max="9999" step="any" value="0" required></label></div>
+<button class="primary" id="save">Salva serie</button><p id="message" role="status"></p></form>
+</section>
+<section class="line"><h2>Recupero</h2><output id="timer">01:00</output><button id="rest">Avvia</button></section>
+<section><h2>Ultime registrazioni</h2><ul id="history"></ul></section>
+</div></div></main>
+<script type="module" src="./body.js"></script>
+</html>

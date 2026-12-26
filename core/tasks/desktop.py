@@ -43,9 +43,9 @@ def ensure(player=None):
         if player is not None:
             _player = player
         if _engine is None:
-            from core.tasks.engine import TaskEngine
-            _engine = TaskEngine(tasks_dir(), reports_dir(), [agents_dir()],
-                                 notify=_notify, max_parallel=_max_parallel())
+            from core.tasks.orchestrator import AgentOrchestrator
+            _engine = AgentOrchestrator(tasks_dir(), reports_dir(), [agents_dir()],
+                                        notify=_notify, max_parallel=_max_parallel())
         return _engine
 
 
@@ -55,6 +55,10 @@ def attach(player):
 
 def engine():
     return _engine
+
+
+def player():
+    return _player
 
 
 def _call(method: str, *args) -> None:
@@ -71,7 +75,16 @@ def _notify(event: str, task: dict | None, text: str) -> None:
         return
     title = task.get("title") or ""
     deliver = task.get("deliver") or "voice"
-    if event == "started":
+    if event in ("approval", "review"):
+        _call("write_log", f"SYS: Apri Attività per verificare · {task['agent']} · {title}")
+        if task.get("connector") in ("development", "codex") and deliver == "voice":
+            message = ("La proposta è pronta da esaminare in Attività. Nessuna modifica applicata."
+                       if event == "review" else "Autorizza il provider in Attività per iniziare lo sviluppo.")
+            if event == "review":
+                from core import outcome
+                message += " " + outcome.untrusted("proposal", task.get("summary", "")[:600])
+            _call("request_say", "Comunica brevemente questo stato, senza strumenti. " + message)
+    elif event == "started":
         _call("write_log", f"SYS: Background task started — {title}")
     elif event == "done":
         _call("write_log", f"SYS: Background task finished — {title}")
@@ -94,11 +107,11 @@ def _notify(event: str, task: dict | None, text: str) -> None:
                   "Do not call any tool for this.\n"
                   + outcome.untrusted("task-result", (task.get("result") or "")[:3000]))
     elif event == "failed":
-        _call("write_log", f"ERR: Background task failed — {title}: {(task.get('error') or '')[:160]}")
+        _call("write_log", f"ERR: Background task failed — {title}: {(task.get('error') or text or '')[:160]}")
         if deliver != "silent":
             _call("request_say",
                   f"[BACKGROUND TASK FAILED] The background task '{title[:120]}' could not finish: "
-                  f"{(task.get('error') or 'unknown reason')[:200]}. Tell the user in one short "
+                  f"{(task.get('error') or text or 'unknown reason')[:200]}. Tell the user in one short "
                   f"sentence, in their language. Do not call any tool for this.")
     elif event == "waiting":
         _call("write_log", f"SYS: Background task waiting for a model (quota) — {title}")

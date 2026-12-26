@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS</title>
+<style>
+:root{--bg:#050b14;--panel:#0a1626;--line:#12385a;--c:#37d6ff;--t:#d6ecff;--m:#7d9bb8;--ok:#3df5a0;--w:#ffb347;--e:#ff5d6c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#0b2a4a 0,var(--bg) 60%);color:var(--t);font:14px/1.45 system-ui,Segoe UI,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#050b14ee;backdrop-filter:blur(6px);z-index:5}
+h1{font-size:18px;letter-spacing:.35em;margin:0;color:var(--c)}.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 16px}nav button{background:none;border:1px solid var(--line);color:var(--m);padding:6px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+nav button.on{color:var(--bg);background:var(--c);border-color:var(--c)}
+main{padding:0 16px 40px;max-width:1100px;margin:auto}section{display:none}section.on{display:block}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}.card h3{margin:0 0 4px;font-size:14px;color:var(--c)}
+.small{color:var(--m);font-size:12px}.ok{color:var(--ok)}.warn{color:var(--w)}.err{color:var(--e)}
+button.a{background:#0d2a46;color:var(--t);border:1px solid var(--c);border-radius:8px;padding:5px 10px;cursor:pointer;margin:6px 6px 0 0}button.a:hover{background:#12426e}
+#chatlog{height:50vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:8px}.msg{max-width:88%;padding:8px 12px;border-radius:12px;white-space:pre-wrap}
+.u{align-self:flex-end;background:#0e3a63}.j{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
+.row{display:flex;gap:8px;margin-top:8px}input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--t);border-radius:10px;padding:10px;min-width:0}
+pre{white-space:pre-wrap;word-break:break-word;margin:0;font-size:12px}table{width:100%;border-collapse:collapse;font-size:12px}td{border-bottom:1px solid var(--line);padding:5px;vertical-align:top}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0e3a63;border:1px solid var(--c);padding:8px 14px;border-radius:10px;opacity:0;transition:opacity .3s;z-index:9;pointer-events:none}
+.dev h3{margin:0}.dev .ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}.dev.off{opacity:.55}
+input[type=range]{flex:1;min-width:90px;padding:0;accent-color:var(--c)}select,.card input[type=text]{background:var(--panel);color:var(--t);border:1px solid var(--line);border-radius:8px;padding:5px}
+.bar{height:8px;background:var(--c);border-radius:4px;margin:2px 0 6px}.tag{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--m)}
+button.a:disabled{opacity:.4;cursor:not-allowed}.room{margin:16px 0 6px;color:var(--c);letter-spacing:.15em;font-size:12px;text-transform:uppercase}
+</style></head><body>
+<header><span class="dot" id="dot"></span><h1>JARVIS</h1><span class="small" id="stat" style="margin-left:auto"></span>
+<button class="a" id="kill" title="Blocca tutte le azioni">KILL</button></header>
+<nav id="nav"></nav>
+<main>
+<section id="home"><div class="grid" id="homegrid"></div><h3>Conferme in attesa</h3><div id="pending" class="grid"></div></section>
+<section id="chat"><div id="chatlog" class="card"></div><div class="row"><input id="msg" placeholder="Scrivi a JARVIS..."><button class="a" id="send">Invia</button><button class="a" id="mic">🎤</button></div></section>
+<section id="casa">
+<div class="row" style="margin:0 0 10px;flex-wrap:wrap"><input id="hq" placeholder="Cerca dispositivo o stanza..."><button class="a" id="hrefresh">Aggiorna</button><button class="a" id="hpick">Crea scenario</button>
+<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hstrict" style="flex:none"> Solo dispositivi abilitati</label></div>
+<div id="hpickbar" class="card" style="display:none;margin-bottom:10px"><div class="small">Seleziona i dispositivi con la casella: lo scenario salva il loro stato attuale (serrature, garage e sensori non sono inclusi).</div>
+<div class="row"><input id="hscname" placeholder="Nome scenario (es. Cinema)"><button class="a" id="hscsave">Salva scenario</button><button class="a" id="hsccancel">Annulla</button></div></div>
+<h3>Conferme in attesa</h3><div id="hpend" class="grid"></div><div id="homebody"></div>
+<h3>Energia</h3><div id="henergy" class="card"></div><h3>Scenari</h3><div id="hscenes" class="grid"></div></section>
+<section id="plugins"><div class="grid" id="pl"></div></section>
+<section id="auto"><div class="grid" id="wf"></div><h3>Esecuzioni</h3><div id="runs" class="grid"></div></section>
+<section id="notif"><div id="nt" class="grid"></div><h3>Attività</h3><div id="tk" class="grid"></div></section>
+<section id="mem"><div id="mm" class="grid"></div></section>
+<section id="sec"><button class="a" id="diag">Diagnostica</button><button class="a" id="diagapi">Diagnostica + API</button><pre id="diagout" class="card"></pre>
+<h3>Registro operazioni</h3><div class="card"><table id="audit"></table></div></section>
+</main>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);let TOKEN=sessionStorage.t||prompt("Token JARVIS (data/auth_token)");sessionStorage.t=TOKEN;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(p,m="GET",b){const r=await fetch(p,{method:m,headers:{Authorization:"Bearer "+TOKEN,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});
+const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+const tabs=[["home","Dashboard"],["chat","Chat"],["casa","Casa"],["plugins","Plugin"],["auto","Automazioni"],["notif","Notifiche"],["mem","Memoria"],["sec","Sicurezza"]];
+$("#nav").innerHTML=tabs.map(([i,n])=>`<button data-t="${i}">${n}</button>`).join("");
+function show(t){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==t));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t==t));load(t)}
+$("#nav").onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);
+const card=(t,body)=>`<div class="card"><h3>${esc(t)}</h3>${body}</div>`;
+async function load(t){try{
+ if(t=="casa")return loadHome();
+ const st=await api("/api/status");$("#stat").textContent=`${st.plugins_enabled}/${st.plugins_total} plugin · ${st.runs_active} attivi`;$("#dot").style.background=st.killed?"var(--e)":"var(--ok)";
+ if(t=="home"){$("#homegrid").innerHTML=card("Plugin",`<div style="font-size:28px">${st.plugins_enabled}/${st.plugins_total}</div><span class="small">attivi</span>`)+card("Cervello AI",st.anthropic_configured?'<span class="ok">configurato</span>':'<span class="warn">manca anthropic.api_key in config/apis.toml</span>')+card("Kill switch",st.killed?'<span class="err">ATTIVO: azioni bloccate</span>':'<span class="ok">inattivo</span>');
+  const p=await api("/api/pending");$("#pending").innerHTML=p.map(x=>card(x.plugin+"."+x.tool,`<pre>${esc(JSON.stringify(x.args,null,1))}</pre><button class="a" data-ap="${x.id}">Approva</button><button class="a" data-dn="${x.id}">Rifiuta</button>`)).join("")||'<span class="small">Nessuna</span>'}
+ if(t=="plugins"){const p=await api("/api/plugins");$("#pl").innerHTML=p.map(x=>card(x.name+" "+(x.version||""),`<div class="small">${esc(x.description||x.error||"")}</div><div class="${x.health?.ok?"ok":"warn"} small">${x.error?esc(x.error):x.health?.ok?"configurazione OK":"manca: "+esc([...(x.health?.missing_keys||[]),...(x.health?.missing_python||[]),...(x.health?.missing_plugins||[])].join(", "))}</div>${x.error?"":`<button class="a" data-pe="${x.name}" data-on="${x.enabled?0:1}">${x.enabled?"Disattiva":"Attiva"}</button><button class="a" data-rv="${x.name}">Revoca permessi</button>`}`)).join("")}
+ if(t=="auto"){const w=await api("/api/workflows");$("#wf").innerHTML=w.map(x=>card(x.name,`<div class="small">${esc(x.description||"")}</div><button class="a" data-run="${x.name}">Esegui</button>`)).join("");
+  const r=await api("/api/runs");$("#runs").innerHTML=r.reverse().map(x=>card(x.name+" · "+x.status,`<div class="small">${x.steps.map(s=>esc(s.id+":"+s.status+(s.error?" ("+s.error+")":""))).join("<br>")}</div>${x.status=="running"?`<button class="a" data-cx="${x.id}">Interrompi</button>`:""}`)).join("")||'<span class="small">Nessuna</span>'}
+ if(t=="notif"){try{const n=await api("/api/notifications");$("#nt").innerHTML=n.map(x=>card(x.title,`<div class="small ${x.level=="warning"?"warn":""}">${esc(x.body)}</div>`)).join("")||'<span class="small">Nessuna notifica</span>';
+  const k=await api("/api/tasks");$("#tk").innerHTML=k.map(x=>card(x.title,`<div class="small">scade: ${esc(x.due||"-")} · priorità ${x.priority}</div>`)).join("")}catch(e){$("#nt").textContent="Plugin notifications/tasks non attivi"}}
+ if(t=="mem"){const m=await api("/api/memory");$("#mm").innerHTML=m.map(x=>card(x.key,`<div class="small">${esc(x.value)}</div><button class="a" data-fg="${esc(x.key)}">Dimentica</button>`)).join("")||'<span class="small">Memoria vuota</span>'}
+ if(t=="sec"){const a=await api("/api/audit?limit=60");$("#audit").innerHTML=a.reverse().map(x=>`<tr><td>${esc(x.ts)}</td><td>${esc(x.plugin)}</td><td class="${x.ok?"":"err"}">${esc(x.action)}</td><td>${esc(x.origin)}</td></tr>`).join("")}
+}catch(e){if(String(e).includes("non autorizzato")){sessionStorage.removeItem("t");alert("Token errato");}}}
+document.body.addEventListener("click",async e=>{const d=e.target.dataset;try{
+ if(d.pe){await api(`/api/plugins/${d.pe}/${d.on=="1"?"enable":"disable"}`,"POST");show("plugins")}
+ if(d.rv){await api(`/api/plugins/${d.rv}/revoke`,"POST");show("plugins")}
+ if(d.ap){const r=await api(`/api/pending/${d.ap}/approve`,"POST");alert(JSON.stringify(r));show(document.querySelector("section.on").id)}
+ if(d.dn){await api(`/api/pending/${d.dn}/deny`,"POST");show(document.querySelector("section.on").id)}
+ if(d.run){await api(`/api/workflows/${d.run}/run`,"POST",{});if(typeof toast=="function")toast("Avviato");setTimeout(()=>show(document.querySelector("section.on").id),500)}
+ if(d.cx){await api(`/api/runs/${d.cx}/cancel`,"POST");show("auto")}
+ if(d.fg){await api(`/api/memory/${encodeURIComponent(d.fg)}`,"DELETE");show("mem")}
+}catch(err){alert(err.message)}});
+function add(c,t){const m=document.createElement("div");m.className="msg "+c;m.textContent=t;$("#chatlog").append(m);$("#chatlog").scrollTop=1e9}
+async function send(){const t=$("#msg").value.trim();if(!t)return;$("#msg").value="";add("u",t);add("j","…");
+ try{const r=await api("/api/chat","POST",{message:t});$("#chatlog").lastChild.textContent=r.reply;speak(r.reply)}catch(e){$("#chatlog").lastChild.textContent="Errore: "+e.message}}
+$("#send").onclick=send;$("#msg").onkeydown=e=>e.key=="Enter"&&send();
+function speak(t){if($("#mic").dataset.v&&speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="it-IT";speechSynthesis.speak(u)}}
+$("#mic").onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert("Riconoscimento vocale non supportato da questo browser");
+ speechSynthesis.cancel();const r=new R();r.lang="it-IT";$("#mic").dataset.v=1;r.onresult=e=>{$("#msg").value=e.results[0][0].transcript;send()};r.start()};
+$("#kill").onclick=async()=>{const on=!confirm("Premi OK per DISATTIVARE il kill switch, Annulla per ATTIVARLO");await api("/api/killswitch","POST",{on});load("home")};
+$("#diag").onclick=async()=>{$("#diagout").textContent="...";$("#diagout").textContent=JSON.stringify((await api("/api/diagnostics")).proposals,null,1)};
+$("#diagapi").onclick=async()=>{$("#diagout").textContent="...";$("#diagout").textContent=JSON.stringify(await api("/api/diagnostics?apis=1"),null,1)};
+/* ---------- CASA ---------- */
+const HOME={devices:[],strict:false,pick:false,sel:new Set(),edit:null,q:""};
+function toast(t){const n=$("#toast");n.textContent=t;n.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>n.style.opacity=0,3500)}
+async function homeCtl(e,a,v){try{const r=await api("/api/home/control","POST",{entity_id:e,action:a,value:v});
+ if(r&&r.status=="confirmation_required"){toast("Serve la tua conferma qui sotto");loadPendingHome()}else{toast("Fatto");setTimeout(loadHome,800)}}catch(err){toast("Errore: "+err.message)}}
+const A=(e,a,v,txt,dis)=>`<button class="a" data-hc data-e="${esc(e)}" data-a="${a}" ${v!==undefined?`data-v="${esc(v)}"`:""} ${dis?"disabled":""}>${txt}</button>`;
+function ctl(d){const dis=!d.enabled;let h="";
+ if(d.domain=="light"){h=A(d.entity_id,d.state=="on"?"off":"on",undefined,d.state=="on"?"Spegni":"Accendi",dis);
+  if(d.state=="on")h+=`<input type="range" min="1" max="100" value="${d.brightness_pct??100}" data-hr data-e="${esc(d.entity_id)}" data-a="brightness" ${dis?"disabled":""}><span class="small">${d.brightness_pct??""}%</span>`}
+ else if(d.domain=="climate"){const t=d.temperature,st=0.5;
+  h=`<span class="small">attuale ${esc(d.current_temperature??"-")}° · imposta</span>`+A(d.entity_id,"temperature",t!=null?+(t-st).toFixed(1):undefined,"−",dis||t==null)+`<b>${esc(t??"-")}°</b>`+A(d.entity_id,"temperature",t!=null?+(+t+st).toFixed(1):undefined,"+",dis||t==null);
+  if(d.hvac_modes)h+=`<select data-hs data-e="${esc(d.entity_id)}" ${dis?"disabled":""}>${d.hvac_modes.map(m=>`<option ${m==d.state?"selected":""}>${esc(m)}</option>`).join("")}</select>`}
+ else if(d.domain=="cover"){h=A(d.entity_id,"open",undefined,"▲",dis)+A(d.entity_id,"stop",undefined,"■",dis)+A(d.entity_id,"close",undefined,"▼",dis);
+  if(d.position!=null&&!d.secure)h+=`<input type="range" min="0" max="100" value="${esc(d.position)}" data-hr data-e="${esc(d.entity_id)}" data-a="position" ${dis?"disabled":""}><span class="small">${esc(d.position)}%</span>`}
+ else if(d.domain=="switch"||d.domain=="input_boolean")h=A(d.entity_id,d.state=="on"?"off":"on",undefined,d.state=="on"?"Spegni":"Accendi",dis);
+ else if(d.domain=="scene"||d.domain=="script")h=A(d.entity_id,"activate",undefined,"Attiva",dis);
+ else if(d.domain=="lock")h=A(d.entity_id,"lock",undefined,"Blocca",dis)+A(d.entity_id,"unlock",undefined,"Sblocca",dis);
+ else h=`<b>${esc(d.state)} ${esc(d.unit)}</b>`;
+ return `<div class="ctl">${h}</div>`}
+function devCard(d){const id=esc(d.entity_id);const selectable=HOME.pick&&!d.secure&&!["sensor","binary_sensor"].includes(d.domain);
+ if(HOME.edit==d.entity_id)return `<div class="card dev" data-card="${id}"><h3>${esc(d.entity_id)}</h3>
+  <div class="ctl"><input type="text" data-f="name" placeholder="Nome" value="${esc(d.name)}"><input type="text" data-f="room" placeholder="Stanza" value="${esc(d.room)}" list="rooms"></div>
+  <div class="ctl"><label class="small"><input type="checkbox" data-f="enabled" ${d.enabled?"checked":""}> JARVIS può comandarlo</label></div>
+  <div class="ctl"><label class="small"><input type="checkbox" data-f="confirm" ${d.confirm?"checked":""}> Chiedi conferma quando lo usa l'AI</label></div>
+  <button class="a" data-sv data-e="${id}">Salva</button><button class="a" data-ec>Annulla</button></div>`;
+ return `<div class="card dev ${d.enabled?"":"off"}"><div style="display:flex;gap:6px;align-items:center">${selectable?`<input type="checkbox" style="flex:none" data-pk data-e="${id}" ${HOME.sel.has(d.entity_id)?"checked":""}>`:""}
+  <h3 style="flex:1">${esc(d.name)}</h3><button class="a" data-ed data-e="${id}" title="Configura">✎</button></div>
+  <div class="small">${esc(d.state)}${d.secure?' · <span class="warn">accesso: chiede conferma</span>':""}${d.enabled?"":' · <span class="warn">bloccato per JARVIS</span>'}${d.confirm?' · <span class="tag">conferma AI</span>':""}</div>${ctl(d)}</div>`}
+function renderHome(){const q=HOME.q.toLowerCase();const rooms={};
+ HOME.devices.filter(d=>!q||[d.name,d.room,d.entity_id,d.friendly].join(" ").toLowerCase().includes(q)).forEach(d=>{const sensor=["sensor","binary_sensor"].includes(d.domain);const r=sensor?"Sensori":(d.room||"Senza stanza");(rooms[r]=rooms[r]||[]).push(d)});
+ const names=Object.keys(rooms).sort((a,b)=>a=="Sensori"?1:b=="Sensori"?-1:a=="Senza stanza"?1:b=="Senza stanza"?-1:a.localeCompare(b));
+ const all=[...new Set(HOME.devices.map(d=>d.room).filter(Boolean))];
+ $("#homebody").innerHTML=`<datalist id="rooms">${all.map(r=>`<option value="${esc(r)}">`).join("")}</datalist>`+(names.map(r=>`<div class="room">${esc(r)}</div><div class="grid">${rooms[r].slice(0,r=="Sensori"?60:999).map(devCard).join("")}</div>`).join("")||'<span class="small">Nessun dispositivo trovato</span>');
+ $("#hstrict").checked=HOME.strict;$("#hpickbar").style.display=HOME.pick?"block":"none";renderHomeCount()}
+function renderHomeCount(){$("#hscsave").textContent=`Salva scenario (${HOME.sel.size})`}
+async function loadHome(){if(HOME.edit)return;try{const r=await api("/api/home/devices");HOME.devices=r.devices;HOME.strict=r.strict;renderHome()}
+ catch(e){$("#homebody").innerHTML=card("Casa",`<span class="warn">${esc(e.message)}</span>`)}loadPendingHome();loadEnergy();loadScenes()}
+async function loadPendingHome(){try{const p=(await api("/api/pending")).filter(x=>x.plugin=="smart_home");$("#hpend").innerHTML=p.map(x=>card(x.tool,`<pre>${esc(JSON.stringify(x.args,null,1))}</pre><button class="a" data-ap="${x.id}">Approva</button><button class="a" data-dn="${x.id}">Rifiuta</button>`)).join("")||'<span class="small">Nessuna</span>'}catch(e){}}
+async function loadEnergy(){try{const d=await api("/api/home/energy");const mx=Math.max(1,...d.power.map(x=>x.watts));
+ $("#henergy").innerHTML=(d.power.map(x=>`<div class="small">${esc(x.name)} · ${Math.round(x.watts)} W</div><div class="bar" style="width:${Math.max(2,x.watts/mx*100)}%"></div>`).join("")+
+ d.energy.map(x=>`<div class="small">${esc(x.name)}: <b>${esc(x.value)} ${esc(x.unit)}</b></div>`).join(""))||'<span class="small">Nessun sensore di potenza/energia</span>'}catch(e){$("#henergy").textContent=""}}
+async function loadScenes(){try{const w=await api("/api/home/scenes");$("#hscenes").innerHTML=w.map(x=>card(x.description||x.name,`<div class="small">${x.steps.length} azioni</div><button class="a" data-run="${esc(x.name)}">Esegui</button><button class="a" data-scdel="${esc(x.name)}">Elimina</button>`)).join("")||'<span class="small">Nessuno scenario: usa "Crea scenario"</span>'}catch(e){$("#hscenes").textContent=""}}
+$("#casa").addEventListener("click",async e=>{const t=e.target.closest("button,input");if(!t)return;
+ if(t.dataset.hc!==undefined)return homeCtl(t.dataset.e,t.dataset.a,t.dataset.v);
+ if(t.dataset.ed!==undefined){HOME.edit=t.dataset.e;return renderHome()}
+ if(t.dataset.ec!==undefined){HOME.edit=null;return loadHome()}
+ if(t.dataset.sv!==undefined){const c=t.closest("[data-card]");const g=f=>c.querySelector(`[data-f=${f}]`);
+  try{await api(`/api/home/devices/${encodeURIComponent(t.dataset.e)}/config`,"POST",{name:g("name").value,room:g("room").value,enabled:g("enabled").checked,confirm:g("confirm").checked});HOME.edit=null;toast("Salvato");loadHome()}catch(err){toast("Errore: "+err.message)}return}
+ if(t.dataset.pk!==undefined){t.checked?HOME.sel.add(t.dataset.e):HOME.sel.delete(t.dataset.e);return renderHomeCount()}
+ if(t.dataset.scdel){if(confirm("Eliminare lo scenario?")){await api(`/api/home/scenes/${encodeURIComponent(t.dataset.scdel)}`,"DELETE");loadScenes()}}
+});
+$("#casa").addEventListener("change",e=>{const t=e.target;
+ if(t.dataset.hr!==undefined)homeCtl(t.dataset.e,t.dataset.a,t.value);
+ if(t.dataset.hs!==undefined)homeCtl(t.dataset.e,"mode",t.value)});
+$("#hq").oninput=e=>{HOME.q=e.target.value;renderHome()};$("#hrefresh").onclick=loadHome;
+$("#hstrict").onchange=async e=>{try{await api("/api/home/strict","POST",{on:e.target.checked});HOME.strict=e.target.checked;loadHome();toast(e.target.checked?"JARVIS vede solo i dispositivi abilitati":"JARVIS vede tutti i dispositivi")}catch(err){toast("Errore: "+err.message)}};
+$("#hpick").onclick=()=>{HOME.pick=!HOME.pick;HOME.sel.clear();renderHome()};$("#hsccancel").onclick=()=>{HOME.pick=false;HOME.sel.clear();renderHome()};
+$("#hscsave").onclick=async()=>{try{const r=await api("/api/home/scenes","POST",{label:$("#hscname").value,entity_ids:[...HOME.sel]});
+ toast(`Scenario salvato (${r.steps} azioni${r.skipped.length?", "+r.skipped.length+" esclusi":""})`);HOME.pick=false;HOME.sel.clear();$("#hscname").value="";loadHome()}catch(err){toast("Errore: "+err.message)}};
+setInterval(()=>{if($("#casa").classList.contains("on")&&!HOME.edit&&!HOME.pick&&!document.activeElement?.matches("input,select"))loadHome()},15000);
+show("home");setInterval(()=>{if($("#home").classList.contains("on"))load("home")},8000);
+</script></body></html>

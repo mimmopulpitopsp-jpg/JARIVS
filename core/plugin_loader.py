@@ -12,12 +12,15 @@ import importlib.util
 import inspect
 import re
 import sys
+import time
 import traceback
+import threading
+from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from memory.config_manager import get_plugin_enabled, get_plugin_config
+from memory.config_manager import plugin_enabled_snapshot, get_plugin_enabled, get_plugin_config, save_plugin_enabled
 
 _NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
 _DEFAULT_PARAMS = {"type": "OBJECT", "properties": {}}
@@ -72,11 +75,58 @@ class PluginRecord:
     # The plugin does something JARVIS already does itself (e.g. Torvis's
     # dev_agent): not loaded, and not a fault either.
     builtin: bool = False
+    # Extended Universal Plugin Manager metadata (optional, auto-inferred if absent)
+    category: str = "general"
+    version: str = "1.0.0"
+    permissions: list[str] = field(default_factory=list)
+    dependencies: list[str] = field(default_factory=list)
+    api: str = ""
+    docs: str = ""
+    duplicate_group: str = ""
+    # Live runtime telemetry
+    active_calls: int = 0
+    call_count: int = 0
+    error_count: int = 0
+    last_error: str = ""
+    last_run_at: str = ""
+    last_duration_ms: int = 0
+
+
+_DUPLICATE_GROUPS = {
+    "god_eye.py": "gods_eye",
+    "gods_eye_view.py": "gods_eye",
+    "gods_eye_view_2.py": "gods_eye",
+    "planet_watch.py": "planet_watch",
+    "planet_watch_2.py": "planet_watch",
+    "netradar.py": "network_radar",
+    "network_radar.py": "network_radar",
+    "google-workspace.py": "google_workspace",
+    "gmail_control.py": "google_workspace",
+    "calendar_control.py": "google_workspace",
+}
+
+
+def _infer_category(name: str, file: str, description: str) -> str:
+    text = f"{name} {file} {description}".lower()
+    if any(k in text for k in ("home_assistant", "smart plug", "domotic", "switch", "smart home")):
+        return "smart_home"
+    if any(k in text for k in ("gmail", "calendar", "google_workspace", "obsidian", "excel", "document")):
+        return "productivity"
+    if any(k in text for k in ("whatsapp", "call_assistant", "discord", "telegram", "chat_takeover", "notification")):
+        return "communication"
+    if any(k in text for k in ("youtube", "radio", "stream", "media_downloader", "video_summarizer")):
+        return "media"
+    if any(k in text for k in ("face_lock", "network_radar", "netradar", "task_killer", "disk_map", "electricity")):
+        return "system_security"
+    if any(k in text for k in ("holo", "globe", "planet", "sistema_solare", "god_eye", "gods_eye", "body_lab", "lens")):
+        return "visual_hud"
+    return "general"
 
 
 class PluginRegistry:
     def __init__(self, plugins: dict[str, PluginRecord], logger: Callable[[str], None],
                  notify: Callable[[str], None] | None = None):
+        self._metrics = threading.Lock()
         self._plugins = plugins          # name -> PluginRecord, VALID entries only
         self._all_records: list[PluginRecord] = []   # valid + invalid, for UI listing
         self._logger = logger
@@ -88,13 +138,14 @@ class PluginRegistry:
 
     # -- called by main.py at LiveConnectConfig build time --
     def get_tool_declarations(self) -> list[dict]:
+        enabled = plugin_enabled_snapshot()
         decls = []
         for name, rec in self._plugins.items():
-            if get_plugin_enabled(name):
+            if enabled.get(name, True):
                 decl = {
                     "name": rec.name,
                     "description": rec.description,
-                    "parameters": rec.parameters,
+                    "parameters": deepcopy(rec.parameters),
                 }
                 if rec.behavior:
                     decl["behavior"] = rec.behavior
@@ -124,12 +175,88 @@ class PluginRegistry:
         if not get_plugin_enabled(name):
             return f"The '{name}' plugin is currently disabled."
         try:
-            return _call_run(rec.run, parameters, player, session_memory) or "Done."
+            from core.security_center import is_plugin_action_allowed, audit_event
+            allowed = is_plugin_action_allowed(name, "execute")
+        except Exception:
+            return f"Impossibile verificare i permessi di {name}. Operazione annullata."
+        if not allowed:
+            try:
+                audit_event("plugin_blocked", name, actor="security_policy", status="denied")
+            except Exception:
+                pass
+            return f"The '{name}' plugin is blocked by Security Center permissions."
+        if not isinstance(parameters, dict):
+            return f"Parametri non validi per {name}."
+        t0 = time.monotonic()
+        with self._metrics:
+            rec.call_count += 1
+            rec.active_calls += 1
+            rec.last_run_at = time.strftime("%Y-%m-%dT%H:%M:%S")
+        error = ""
+        try:
+            res = _call_run(rec.run, parameters, player, session_memory)
+            if res is None or isinstance(res, str) and not res.strip():
+                error = "Nessuna conferma ricevuta."
+                return f"{name}: {error}"
+            if isinstance(res, str) and res.lower().startswith(("errore ", "errore:", "error ", "error:")):
+                error = res[:200]
+            return str(res)
         except Exception as e:
+            error = str(e) or type(e).__name__
+            try:
+                from core.security_center import audit_event
+                audit_event("plugin_error", name, actor="plugin", status="error", extra={"error": str(e)[:200]})
+            except Exception:
+                pass
             self._logger(f"Plugin '{name}' crashed during run(): {e}")
             self._notify(f"Plugin '{name}' failed — see the console for details.")
             traceback.print_exc()
             return f"Sir, the '{name}' plugin failed: {e}"
+
+        finally:
+            with self._metrics:
+                rec.active_calls -= 1
+                rec.error_count += int(bool(error))
+                rec.last_error = error
+                rec.last_duration_ms = round((time.monotonic() - t0) * 1000)
+
+    def set_enabled(self, name: str, enabled: bool) -> bool:
+        """Enable or disable a loaded plugin cleanly at runtime."""
+        if name not in self._plugins:
+            return False
+        save_plugin_enabled(name, bool(enabled))
+        try:
+            from core.security_center import audit_event
+            audit_event("plugin_toggled", name, actor="user", extra={"enabled": bool(enabled)})
+        except Exception:
+            pass
+        return True
+
+    def health_check(self, name: str | None = None) -> dict:
+        """Return health status for one plugin or the whole registry."""
+        enabled = plugin_enabled_snapshot()
+        records = [r for r in self._all_records if name is None or r.name == name]
+        items = []
+        for r in records:
+            items.append({
+                "name": r.name,
+                "file": r.file,
+                "status": "builtin" if r.builtin else ("ok" if r.valid and not r.last_error else ("error" if not r.valid else "degraded")),
+                "enabled": enabled.get(r.name, True) if r.valid else False,
+                "calls": r.call_count,
+                "active_calls": r.active_calls,
+                "last_duration_ms": r.last_duration_ms,
+                "last_run_at": r.last_run_at,
+                "errors": r.error_count,
+                "last_error": r.last_error or r.error,
+                "duplicate_group": r.duplicate_group,
+            })
+        return {
+            "total": len(items),
+            "healthy": sum(1 for i in items if i["status"] == "ok"),
+            "errors": sum(1 for i in items if i["status"] in ("error", "degraded")),
+            "plugins": items,
+        }
 
     # -- called by ui.py's settings tab to render per-plugin config forms --
     def settings_schemas(self) -> list[dict]:
@@ -138,10 +265,11 @@ class PluginRegistry:
         plugins sharing one namespace (e.g. the printer trio) shows a single
         form. Current stored values are merged in so the UI can pre-fill fields.
         """
+        enabled = plugin_enabled_snapshot()
         seen: set[str] = set()
         out: list[dict] = []
         for name, rec in self._plugins.items():
-            if not rec.settings or not get_plugin_enabled(name):
+            if not rec.settings or not enabled.get(name, True):
                 continue
             ns = rec.settings.get("namespace") or rec.name
             if ns in seen:
@@ -159,6 +287,7 @@ class PluginRegistry:
 
     # -- called by ui.py's Plugin Manager overlay --
     def list_for_ui(self) -> list[dict]:
+        enabled = plugin_enabled_snapshot()
         out = []
         for rec in self._all_records:
             out.append({
@@ -168,7 +297,21 @@ class PluginRegistry:
                 "valid": rec.valid,
                 "error": rec.error,
                 "builtin": rec.builtin,
-                "enabled": get_plugin_enabled(rec.name) if rec.valid else False,
+                "enabled": enabled.get(rec.name, True) if rec.valid else False,
+                "category": rec.category,
+                "version": rec.version,
+                "permissions": list(rec.permissions),
+                "dependencies": list(rec.dependencies),
+                "api": rec.api,
+                "docs": rec.docs,
+                "duplicate_group": rec.duplicate_group,
+                "has_settings": bool(rec.settings),
+                "call_count": rec.call_count,
+                "active_calls": rec.active_calls,
+                "error_count": rec.error_count,
+                "last_error": rec.last_error,
+                "last_run_at": rec.last_run_at,
+                "last_duration_ms": rec.last_duration_ms,
             })
         return out
 
@@ -225,7 +368,14 @@ def _validate(module, filename: str) -> PluginRecord:
                          behavior=_opt_upper(plugin_meta.get("behavior"), _BEHAVIORS),
                          scheduling=_opt_upper(plugin_meta.get("scheduling"), _SCHEDULING),
                          tier=_opt_tier(plugin_meta.get("tier")),
-                         brief=_opt_text(plugin_meta.get("brief")))
+                         brief=_opt_text(plugin_meta.get("brief")),
+                         category=str(plugin_meta.get("category") or _infer_category(name, filename, description)).strip(),
+                         version=str(plugin_meta.get("version") or "1.0.0").strip(),
+                         permissions=list(plugin_meta.get("permissions") or []) if isinstance(plugin_meta.get("permissions"), (list, tuple)) else [],
+                         dependencies=list(plugin_meta.get("dependencies") or []) if isinstance(plugin_meta.get("dependencies"), (list, tuple)) else [],
+                         api=str(plugin_meta.get("api") or "").strip(),
+                         docs=str(plugin_meta.get("docs") or "").strip(),
+                         duplicate_group=_DUPLICATE_GROUPS.get(filename, ""))
 
 
 # The app's own top-level packages. Named explicitly rather than only probed on

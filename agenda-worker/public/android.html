@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jarvis · Accensione con Android</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/android.js" defer></script>
+</head>
+<body><main id="android">
+<header><div id="brand">JARVIS</div><a href="/">‹ Home</a></header>
+<h1>Accendi il PC da fuori casa</h1>
+<p>Lascia questo Android in carica e sullo stesso Wi-Fi di casa del PC collegato via Ethernet. Non serve accedere alla chat su questo telefono.</p>
+<h2>1 · Prepara Android</h2>
+<p>Installa <a href="https://f-droid.org/packages/com.termux/">Termux</a> e <a href="https://f-droid.org/packages/com.termux.boot/">Termux:Boot</a> dalla stessa fonte. Apri entrambe le app una volta. Consenti a Termux di funzionare in background nelle impostazioni della batteria.</p>
+<h2>2 · Avvia il programma</h2>
+<p>Incolla in Termux il comando qui sotto. Installa Python e il programma di accensione, poi ne configura l’avvio al riavvio di Android.</p>
+<code id="cmd"></code><button class="primary" id="copy">Copia comando</button>
+<h2>3 · Abbina il computer</h2>
+<p>Quando Termux chiede il codice, apri <b>Configura Android.cmd</b> nella cartella di JARVIS sul PC. Inserisci il codice entro cinque minuti, anche se mentre lo digiti non appare. Attendi “Accensione da remoto pronta”. Se hai già configurato il telefono il comando conserva l’abbinamento. Se la chiave è stata revocata, esegui <code>python ~/jarvis-wake.py --setup --boot</code> e genera un nuovo codice.</p>
+<p>Dopo un riavvio controlla il collegamento in Altro → Configura accensione PC. Per leggere l’ultimo esito in Termux usa <code>tail -n 5 ~/.jarvis-wake.log</code>.</p>
+<h2>4 · Fai una prova</h2>
+<p>Lascia Termux in esecuzione. Metti il PC in sospensione e attendi un minuto. Sul telefono che porti con te disattiva il Wi-Fi, apri la Home e premi <b>Accendi PC</b>. Quando Jarvis è online premi <b>Collega PC</b>. L’accesso Windows resta necessario per il desktop.</p>
+<p>Per riavviare il programma già abbinato usa <code>termux-wake-lock &amp;&amp; python ~/jarvis-wake.py</code>. Per revocarlo apri Remote sul PC e scegli Altro → Configura accensione PC → Revoca. Per fermarlo in Termux usa Ctrl+C e <code>termux-wake-unlock</code>.</p>
+</main></body></html>

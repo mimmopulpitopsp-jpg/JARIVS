@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#040d24">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>JARVIS Remote</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--cyan:#83e5ff;--line:#ffffff1a;--dim:#a1b3c9}
+body{margin:0;color:#f2f7ff;background:radial-gradient(ellipse at 50% 25%,#092957,transparent 58%),linear-gradient(170deg,#050e21,#04080f 72%);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+body.black{background:black}
+main{height:100vh;height:100dvh;max-width:620px;margin:auto;padding:max(20px,env(safe-area-inset-top)) 20px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+header,form,nav,footer,#brand,#voicebar,#shortcuts{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#brand{gap:12px;font-size:15px;letter-spacing:4px;font-weight:650}
+#brand svg{width:32px;height:32px;filter:drop-shadow(0 0 7px #5feaff66)}
+#state{color:#cbd9eb;letter-spacing:.25px;font-size:12px;padding:7px 12px;background:#ffffff08;border:1px solid var(--line);border-radius:20px}
+#state:before{content:"";display:inline-block;width:6px;height:6px;vertical-align:2px;border-radius:99px;background:#68efc1;box-shadow:0 0 10px #68efc1;margin-right:8px}
+svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+button,input{appearance:none;min-height:44px;background:#ffffff07;border:1px solid var(--line);border-radius:24px;color:inherit;padding:10px 15px;font:inherit;min-width:0;touch-action:manipulation}
+button{cursor:pointer;transition:background .2s,transform .15s}
+button:active{transform:scale(.94);background:#ffffff18}
+input{flex:1}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cyan)}
+button:disabled{cursor:default}
+.primary{border:0;background:linear-gradient(130deg,#b8f5ff,#69cfff);color:#001629;font-weight:650}
+#orb{align-self:center;position:relative;width:min(87vw,39dvh,395px);aspect-ratio:1;flex:none;border:0;margin:0;background:transparent;padding:0}
+#orb canvas{width:100%;height:100%;filter:drop-shadow(0 0 28px #0986fd47)}
+#orb:before,#orb:after{content:"";position:absolute;inset:50% auto auto 0;width:7%;height:1px;background:linear-gradient(90deg,transparent,#76deff70)}
+#orb:after{left:auto;right:0;transform:rotate(180deg)}
+#pair{margin:auto 0;max-width:430px;align-self:center}
+#pair p{color:var(--dim);line-height:1.6}
+#pair h1{font-size:27px;font-weight:550;letter-spacing:-.7px}
+#pin{text-transform:uppercase;letter-spacing:3px}
+#notice{font-size:13px;color:#ffdd91;margin:0;text-align:center}
+#notice:empty{display:none}
+#panel{display:flex;flex:1;flex-direction:column;min-height:0;gap:13px}
+#voicebar{align-self:center;gap:14px}
+#voicebar>button{width:45px;padding:0;color:#a8bed6}
+#voicebar>button svg{width:19px}
+#voicebar #mic{width:auto;padding:0 21px;min-height:49px;display:flex;align-items:center;gap:10px;color:#031826;font-size:15px;border-radius:30px;box-shadow:0 8px 36px #45c8ff23}
+#mic:before{content:"";width:20px;height:19px;background:currentColor;clip-path:polygon(0 40%,10% 40%,10% 60%,0 60%,0 40%,23% 40%,23% 18%,33% 18%,33% 82%,23% 82%,23% 40%,45% 40%,45% 0,55% 0,55% 100%,45% 100%,45% 40%,67% 40%,67% 18%,77% 18%,77% 82%,67% 82%,67% 40%,90% 40%,100% 40%,100% 60%,90% 60%,90% 40%)}
+#voicebar #mic.live{color:#ffb6bc;background:#341821;border:1px solid #ffacb333}
+#feed{display:flex;flex-direction:column;justify-content:safe center;min-height:60px;flex:1;overflow:auto;scrollbar-width:none;gap:14px}
+#feed:empty:after{content:"Come posso aiutarti?";color:#cfdeed;text-align:center;font-size:21px;font-weight:400;letter-spacing:-.55px}
+#feed p{width:fit-content;max-width:94%;line-height:1.48;border-radius:19px;font-size:16px;letter-spacing:-.15px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;flex-shrink:0}
+#feed .user{align-self:flex-end;background:#437ab02b;padding:9px 16px;border:1px solid #8cc6ff14;border-bottom-right-radius:5px;font-size:15px}
+#feed .jarvis{padding:0 4px 0 35px;position:relative}
+#feed .jarvis:before{content:"✦";position:absolute;left:2px;top:-5px;color:var(--cyan);font-size:23px;text-shadow:0 0 13px #51ceff}
+#feed .sys{color:var(--dim);font-size:13px}
+#send{background:linear-gradient(115deg,#ffffff0f,#96bcee0f);border:1px solid #c7dcff29;border-radius:30px;padding:6px;gap:2px}
+#send button{padding:0;width:43px;min-height:43px;border-radius:50%}
+#send input,#send #clip{background:none;border:none;padding:6px}
+#send #clip{color:#bed0e5}
+#message::placeholder{color:#96a8c0}
+#shortcuts{padding:7px 0 0;gap:0;justify-content:space-around}
+#shortcuts button{background:none;border:none;color:#98acc5;display:grid;justify-items:center;gap:6px;font-weight:500;flex:1;padding:2px 0;font-size:11px}
+#shortcuts button.active{color:var(--cyan)}
+#shortcuts button.active svg{filter:drop-shadow(0 0 9px #67dbff88)}
+.toolgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.toolgrid button{font-size:13px;padding:13px 0;border-radius:17px;display:grid;justify-items:center;gap:8px}
+.toolgrid svg{color:var(--cyan)}
+#drawer{background:#070f1df5;backdrop-filter:blur(25px);border:1px solid #ffffff1a;border-radius:30px 30px 0 0;padding:16px 16px max(24px,env(safe-area-inset-bottom));width:min(100%,620px);max-width:100%;max-height:92dvh;margin:auto auto 0;color:inherit}
+#drawer::backdrop{background:#0009}
+#drawer[open]{animation:lift .32s cubic-bezier(.15,.83,.3,1)}
+@keyframes lift{from{transform:translateY(60px);opacity:0}}
+#drawer h2{font-size:18px;font-weight:600}
+#drawer h3{margin:20px 0 9px;text-transform:uppercase;letter-spacing:1.6px;font-size:11px;color:var(--dim)}
+#drawer button{font-size:13px}
+#drawer .choices{margin-top:9px;display:flex;gap:6px;flex-wrap:wrap}
+#drawer .choices button{flex:auto}
+#drawer button[aria-pressed=true]{color:var(--cyan);background:#56dfff15;border-color:#56dfff66}
+#drawer footer{margin-top:14px}
+#drawer footer button{border:none;background:none;color:#afbdd0}
+#drawer #leave{color:#ffadb4}
+#tool{position:fixed;inset:0;display:flex;flex-direction:column;background:#050e1d;padding:max(8px,env(safe-area-inset-top)) 0 env(safe-area-inset-bottom);z-index:5}
+.black #tool,.black #drawer{background:#050505}
+#tool header{padding:4px 12px 10px}
+#tool header b{font-weight:550;font-size:15px}
+#tool button{font-size:14px}
+iframe{flex:1;border:none;width:100%}
+@media(max-height:700px){#orb{width:min(34dvh,76vw)}main,#panel{gap:7px}main{padding-top:10px}}
+@media(max-height:520px){#orb{display:none}main{overflow:auto;padding-top:6px}#shortcuts button svg{display:none}}
+@media(prefers-reduced-motion:reduce){#drawer[open]{animation:none}}
+#planner{color:inherit;background:#07101f;border:1px solid var(--line);border-radius:26px;width:min(94%,480px);max-height:90dvh;padding:18px}
+#planner::backdrop{background:#01040bc9}
+#planner h2{font-size:19px}
+#planner button{font-size:13px}
+#planner select{background:#11223a;border:0;border-radius:14px;padding:12px}
+#addEvent{display:grid;grid-template-columns:1fr 1fr;margin-block:14px}
+#addEvent input{width:100%;font-size:15px}
+#date,#title,#save{grid-column:1/-1}
+#events{font-size:14px;color:#bbd1ea;max-height:30dvh;overflow:auto}
+#events>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#events small{display:block;color:var(--cyan);margin-top:5px}
+#feedback{font-size:13px;color:#ffdd91}
+summary{cursor:pointer;color:var(--dim);font-size:14px;text-align:center;margin-bottom:12px}
+#agenda{padding:0;width:38px;min-height:38px}
+#agenda svg{width:19px}
+#state{margin-left:auto}
+#state.connected{color:#86efce;border-color:#68efc155;background:#68efc111;white-space:nowrap}
+#state.connected:before{display:none}
+#return-home{padding:7px 10px;min-height:38px;font-size:13px;white-space:nowrap}
+@media(max-width:370px){main:has(#return-home) #brand svg{display:none}}
+@media(max-width:350px){#brand{letter-spacing:1px;gap:5px}#state{padding:6px}}
+#transfer{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:8px 12px;border:1px solid var(--line);border-radius:16px;background:#67cfff0d;font-size:13px}
+#filename{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+#transfer progress{width:100%;height:4px;accent-color:var(--cyan)}
+#transfer button{grid-area:1/2/4/3;font-size:13px;padding:7px 10px}
+#transfer small{color:var(--dim)}
+main:has(#transfer:not([hidden])) #orb{width:min(22dvh,210px)}
+#feed .upload{align-self:flex-end;padding:8px 14px;background:#70d5ff10;border:1px solid #70d5ff29;font-size:13px;color:var(--cyan)}
+#power{width:100%;margin-top:16px;color:var(--cyan)}
+#bootInfo{font-size:14px;line-height:1.55;color:var(--dim)}
+#bootInfo a{color:var(--cyan)}
+#bootInfo dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+#bootInfo dd{margin:0;text-align:right;color:white;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+body.linked #tool>header,body.linked main>header,body.linked #orb{display:none}
+body.linked #pair{margin:8vh auto}
+body.linked #tool{padding:0}
+@media(prefers-reduced-motion:no-preference){
+ #tool:not([hidden]),dialog[open],#panel:not([hidden]),#feed p{animation:lift .32s cubic-bezier(.15,.83,.3,1)}
+ button:active{transform:scale(.88)}
+}
+</style>
+<link rel="stylesheet" href="/shelf.css">
+<script defer src="/shelf.js"></script>
+<script src="/scene.js"></script>
+</head>
+<body><main>
+<header><div id="brand"><svg viewBox="0 0 32 32" stroke="#92e5ff"><circle cx="16" cy="16" r="13" stroke-dasharray="34 7"/><circle cx="16" cy="16" r="9" stroke-dasharray="16 3"/><circle cx="16" cy="16" r="4" fill="#92e5ff"/></svg>JARVIS</div><small id="state" role="status">Remoto locale</small><button id="agenda" aria-label="Agenda e notifiche" hidden><svg viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4"/></svg></button></header>
+<button id="orb" aria-label="Attiva o termina la voce" aria-pressed="false" disabled><canvas width="720" height="720" id="core"></canvas></button>
+<section id="pair" hidden>
+<h1>Controllo PC</h1>
+<p>Inquadra il QR di Jarvis sul computer. Il dispositivo sarà ricordato.</p>
+<details><summary>Usa un codice alternativo</summary><form id="login"><input aria-label="Codice" autocomplete="one-time-code" id="pin" maxlength="9" placeholder="ABCD EFGH" required><button class="primary">Entra</button></form></details>
+</section>
+<p id="notice" role="alert"></p>
+<section id="panel" hidden>
+<div id="voicebar">
+<button data-action="sleep" aria-label="Riposo"><svg viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z"/></svg></button>
+<button class="primary" id="mic">Parla con Jarvis</button>
+<button data-action="interrupt" aria-label="Interrompi"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="4"/></svg></button>
+</div>
+<div id="feed" role="log" aria-live="polite"></div>
+<input type="file" id="attachments" hidden multiple>
+<div id="transfer" hidden role="status"><b id="filename"></b><small id="fileStatus"></small><progress max="100" value="0" aria-label="Caricamento"></progress><button id="cancelUpload">Annulla</button></div>
+<form id="send">
+<button type="button" id="clip" aria-label="Invia file"><svg viewBox="0 0 24 24"><path d="M20 11l-8 8a6 6 0 0 1-8-8l8-8a4 4 0 0 1 6 6l-8 8a2 2 0 0 1-3-3l8-8"/></svg></button>
+<input id="message" aria-label="Messaggio" placeholder="Chiedi a Jarvis…" maxlength="4000" required>
+<button class="primary" aria-label="Invia"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+<nav id="shortcuts"><button id="home" class="active"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/></svg>Voce</button></nav>
+</section></main>
+<dialog id="planner">
+<header><h2>Agenda PC</h2><button id="closeAgenda">Chiudi</button></header>
+<p><a style="color:var(--cyan)" href="https://jarvis-agenda-f94533b0.pulpitocosimoalessandro.workers.dev/" target="_blank" rel="noreferrer">Agenda iPhone · anche a PC spento ↗</a></p>
+<button id="enable">Avvisi locali</button> <button id="disable">Disattiva</button>
+<p id="syncPhone"></p>
+<p id="feedback" role="status"></p>
+<form id="addEvent">
+<select id="kind" aria-label="Tipo di avviso"><option value="timer">Timer</option><option value="reminder">Promemoria</option><option value="alarm">Sveglia</option></select>
+<input id="minutes" aria-label="Durata in minuti" type="number" placeholder="Minuti" min="0.1" max="1440" step="0.1" required>
+<input id="date" aria-label="Data e ora" type="datetime-local" disabled hidden required>
+<input id="title" placeholder="Messaggio" maxlength="500">
+<button id="save" class="primary">Programma</button>
+</form>
+<div id="events"></div></dialog>
+<dialog id="drawer">
+<header><h2>Centro di controllo</h2><button id="done">Chiudi</button></header>
+<div id="allTools" class="toolgrid"></div>
+<button id="power" aria-expanded="false" aria-controls="bootInfo">Accensione PC</button>
+<section id="bootInfo" hidden>
+<p>Per accendere il PC da fuori casa prepara l’Android con <b>Configura Android.cmd</b> sul PC. Se lo configuri manualmente, tocca MAC e Broadcast per copiarli.</p>
+<dl id="profile"></dl>
+<p>Su iPhone, per accendere il PC dal Wi-Fi di casa usa gli stessi dati in Wake Me Up e crea il comando rapido <b>Accendi PC</b>.</p>
+<a href="shortcuts://run-shortcut?name=Accendi%20PC">Prova Accendi PC</a>
+</section>
+<h3>Aspetto</h3><div class="choices"><button data-scene="plasma">Plasma</button><button data-scene="sfera">Sfera</button><button data-scene="vortice">Vortice</button></div>
+<div class="choices"><button id="black">Sfondo nero</button><button id="keep" aria-pressed="false">Schermo acceso</button></div>
+<footer><button data-action="wake">Sveglia Jarvis</button><button id="leave">Disconnetti</button></footer>
+</dialog>
+<section id="tool" hidden>
+<header><button id="back">‹ Jarvis</button><b id="toolName"></b><button id="toolMic" hidden>Ferma voce</button></header>
+</section>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const state=$("state"), notice=$("notice"), feed=$("feed"), mic=$("mic"), orb=$("orb");
+let token=sessionStorage.jarvis_token, socket, voice, retry, delay=800;
+const args=new URLSearchParams(location.hash.slice(1));
+const homePC=location.pathname.startsWith("/pc/");
+const bridge=homePC?"/api/bridge":"";
+if(homePC){
+  document.title="Jarvis · PC";
+  $("pair").hidden=true;
+  $("enable").textContent="Attiva avvisi anche a PC spento";
+  $("disable").hidden=true;
+  $("planner").querySelector("a").closest("p").hidden=true;
+  $("leave").textContent="Torna alla Home";
+  const back=document.createElement("button");
+  back.id="return-home";
+  back.textContent="‹ Home";
+  back.onclick=()=>$("leave").click();
+  state.after(back);
+  if(!token)location.replace("/");
+}
+if(!homePC)$("pair").hidden=false;
+const code=homePC?null:args.get("pair");
+let ticket=homePC?null:args.get("connect");
+const initialTool=args.get("tool");
+const embedded=location.pathname==="/remote-tools" && window.parent!==window;
+if(embedded){
+  if(initialTool)document.body.classList.add("linked");
+  $("pair").querySelector("details").open=true;
+  $("pair").querySelector("p").textContent="Inserisci il codice di 8 caratteri mostrato sul PC da Remote → QR. Il codice resta sulla rete locale.";
+
+}
+const openAgenda=location.hash==="#agenda";
+let agendaTimer, cloudItems=[], pushHere=false;
+const shownCloud=new Set();
+async function updateCloudEvents(){
+  if(!homePC||!token||document.hidden)return;
+  const sub=await navigator.serviceWorker?.getRegistration("/").then(reg=>reg?.pushManager?.getSubscription()).catch(()=>null);
+  const info=await cloudAgenda("list",{endpoint:sub?.endpoint});
+  cloudItems=info.items.filter(item=>item.source!=="PC");
+  pushHere=!!info.current && window.Notification?.permission==="granted";
+  $("enable").hidden=!!info.desktop;
+  $("enable").textContent=pushHere?"Verifica avvisi cloud":"Attiva avvisi anche a PC spento";
+}
+if(homePC){
+  const update=()=>updateCloudEvents().catch(()=>{});
+  update();
+  document.addEventListener("visibilitychange",update);
+  setInterval(()=>{if(!$("planner").open)update()},15000);
+  setInterval(()=>{
+    if(document.hidden||!token||pushHere)return;
+    for(const item of cloudItems){
+      const late=Date.now()-item.due;
+      if(late<0||late>3600000||shownCloud.has(item.id))continue;
+      shownCloud.add(item.id);
+      showDue(({timer:"Timer terminato",alarm:"Sveglia",reminder:"Promemoria"})[item.kind],item.text);
+    }
+  },500);
+}
+async function agenda(body={}){
+ try{
+   const {items,sync}=await post("/api/agenda",body);
+   $("syncPhone").textContent=homePC&&sync?"Telefono · "+sync:"";
+   if(homePC){
+     try{await updateCloudEvents()}catch{$("syncPhone").textContent="Aggiornamento cloud non disponibile."}
+     items.push(...cloudItems.map(e=>[e.id,e.due/1000,e.text,e.kind]));
+     items.sort((a,b)=>a[1]-b[1]);
+   }
+   $("events").replaceChildren();
+   if(!items.length)$("events").textContent="Nessun avviso in programma";
+   for(const [id,due,title,kind] of items){
+     const row=document.createElement("div"),name=document.createElement("div"),time=document.createElement("small"),remove=document.createElement("button");
+     name.textContent=kind==="timer"&&title==="Il timer è terminato."?"Conto alla rovescia":title;
+     time.dataset.due=due;
+     time.dataset.kind=kind;
+     name.append(time);
+     if(typeof id==="string")name.append(" · Cloud");
+     remove.textContent="Annulla";
+     if(kind==="routine"){remove.textContent="↻ Routine";remove.disabled=true}
+     remove.onclick=async()=>{
+       if(typeof id!=="string")return agenda({cancel:id});
+       remove.disabled=true;
+       try{await cloudAgenda("delete",{id});await agenda()}
+       catch{$("feedback").textContent="Annullamento non confermato.";remove.disabled=false}
+     };
+     row.append(name,remove);$("events").append(row);
+   }
+   countdown();
+   if(body.kind||body.cancel){
+     $("feedback").textContent=body.cancel?"Avviso annullato.":({timer:"Timer avviato.",alarm:"Sveglia impostata.",reminder:"Promemoria salvato."})[body.kind];
+     $("feedback").scrollIntoView({block:"nearest"});
+     if(!matchMedia("(prefers-reduced-motion: reduce)").matches)
+       $("events").animate([{opacity:0,translate:"0 -8px"},{opacity:1,translate:"0 0"}],{duration:380});
+     return true;
+   }
+ }catch{$("feedback").textContent="Controlla la data, la connessione e il blocco del PC."}
+}
+function countdown(){
+ for(const el of document.querySelectorAll("#events small")){
+   const date=new Date(Number(el.dataset.due)*1000),left=Math.ceil((date-Date.now())/1000);
+   if(el.dataset.kind==="timer"&&left>0&&!matchMedia("(prefers-reduced-motion: reduce)").matches)
+     el.animate([{opacity:.55},{opacity:1}],{duration:300});
+   el.textContent=left<=0?"In consegna":el.dataset.kind==="timer"?
+     "Timer · "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0"):
+     (el.dataset.kind==="alarm"?"Sveglia":"Promemoria")+" · "+date.toLocaleString("it-IT",{dateStyle:"short",timeStyle:"short"});
+ }
+}
+function calendar(){
+ $("drawer").close();closeTool();
+ if(!$("planner").open)$("planner").showModal();
+ $("feedback").textContent="";
+ agenda();
+ clearInterval(agendaTimer);
+ let n=0;
+ agendaTimer=setInterval(()=>{countdown();if(++n%5===0)agenda()},1000);
+}
+$("planner").onclose=()=>clearInterval(agendaTimer);
+$("agenda").onclick=calendar;
+$("closeAgenda").onclick=()=>$("planner").close();
+$("kind").onchange=()=>{
+ $("feedback").textContent="";
+ const timer=$("kind").value==="timer";
+ $("minutes").hidden=!timer;$("minutes").disabled=!timer;
+ $("date").hidden=timer;$("date").disabled=timer;
+ $("title").required=$("kind").value==="reminder";
+};
+$("addEvent").onsubmit=async e=>{
+ e.preventDefault();
+ $("feedback").textContent="";
+ const kind=$("kind").value;
+ const due=new Date($("date").value).getTime()/1000;
+ if(kind!=="timer"&&!(due>Date.now()/1000)){$("feedback").textContent="Scegli una data futura.";return}
+ $("save").disabled=true;
+ try{const saved=await agenda({kind,due,text:$("title").value,seconds:Math.round(Number($("minutes").value)*60)});
+ if(saved)$("title").value=""}finally{$("save").disabled=false}
+};
+async function cloudAgenda(op,body={}){
+ const result=await fetch("/api/"+op,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+ if(!result.ok)throw Error("Controlla l’accesso alla Home.");
+ return result.json();
+}
+async function enablePush(){
+ const msg=$("feedback");
+ try{
+   if(!isSecureContext||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){
+     msg.textContent="Serve HTTPS attendibile. Su iPhone apri l’app dalla schermata Home.";return;
+   }
+   if(await Notification.requestPermission()!=="granted"){msg.textContent="Consenti le notifiche nel browser.";return}
+   await navigator.serviceWorker.register("/sw.js");
+   const reg=await navigator.serviceWorker.ready;
+   const {key}=homePC?await cloudAgenda("list"):await post("/api/push");
+   if(!key)throw Error("Apri la Home del telefono e configura il dispositivo.");
+   const raw=atob(key.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-key.length%4)%4));
+   const applicationServerKey=Uint8Array.from(raw,c=>c.charCodeAt(0));
+   let subscription=await reg.pushManager.getSubscription();
+   if(subscription && String(new Uint8Array(subscription.options.applicationServerKey))!==String(applicationServerKey)){
+      await subscription.unsubscribe();subscription=null
+   }
+   subscription=subscription||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
+   if(homePC)await cloudAgenda("subscribe",{sub:subscription});
+   else await post("/api/push",{subscription});
+   msg.textContent="Registrazione completata. Controlla la notifica di prova.";
+ }catch(e){msg.textContent="Notifiche non attivate. Verifica HTTPS e permessi. "+e.message}
+}
+$("enable").onclick=enablePush;
+$("disable").onclick=async()=>{
+ try{await post("/api/push",{subscription:null});$("feedback").textContent="Notifiche disattivate su questo dispositivo."}
+ catch(e){$("feedback").textContent=e.message}
+};
+navigator.serviceWorker?.addEventListener("message",e=>{if(e.data==="agenda"&&token)calendar()});
+if (location.hash) history.replaceState(null,"",location.pathname);
+const wsURL=path=>"wss://"+location.host+path+"?token="+encodeURIComponent(token);
+const pcSocket=path=>homePC?new WebSocket("wss://"+location.host+bridge+path,"jarvis."+token):new WebSocket(wsURL(path));
+async function post(path,payload={}){
+  const res=await fetch(bridge+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+(token||"")},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
+  if(res.status===401 && path==="/api/device-login") logout();
+  else if(res.status===401 && path.startsWith("/api/") && localStorage.jarvis_device_token && path!=="/api/logout"){
+    await pair();
+    throw Error("Sessione aggiornata. Riprova il comando.");
+  }
+  if(!res.ok) throw Error(res.status===423?"Sblocca il PC per il primo accesso.":res.status===429?"Troppi tentativi. Attendi prima di riprovare.":res.status===401?"Abbinamento scaduto. Apri Remote sul PC.":"Richiesta non riuscita ("+res.status+").");
+  return res.json();
+}
+function logout(){
+  dispatchEvent(new Event("sessionlost"));
+  cancelFiles();$("profile").replaceChildren();$("bootInfo").hidden=true;$("power").setAttribute("aria-expanded","false");
+  closeTool();$("drawer").close();$("planner").close();$("agenda").hidden=true;awake?.release();
+  clearTimeout(retry);
+  token="";
+  if(socket){socket.onclose=null;socket.close()}
+  stopVoice();
+  sessionStorage.removeItem("jarvis_token");
+  sessionStorage.removeItem("jarvis_key");
+  localStorage.removeItem("jarvis_device_token");
+  if(homePC){location.replace("/");return}
+  $("panel").hidden=true;$("pair").hidden=false;orb.disabled=true;
+  state.textContent="Remoto locale";feed.replaceChildren();
+}
+async function joinDashboard(){
+  const once=ticket;
+  ticket=null;
+  $("pair").hidden=true;
+  notice.textContent="Collegamento al PC…";
+  try{
+    const result=await post("/dashboard-login",{ticket:once});
+    token=sessionStorage.jarvis_token=result.token;
+    sessionStorage.jarvis_key=result.key;
+    connect();
+  }catch(e){
+    notice.textContent="Collegamento non riuscito. Premi Riprova nella dashboard. Verifica che il PC sia sbloccato.";
+    if(embedded)parent.postMessage("jarvis-local-error","https://jarvis-agenda-f94533b0.pulpitocosimoalessandro.workers.dev");
+  }
+}
+async function pair(pin){
+  try{
+    const result=pin?await post("/login",{pin}):await post("/api/device-login",{device_token:localStorage.jarvis_device_token});
+    token=sessionStorage.jarvis_token=result.token;
+    sessionStorage.jarvis_key=result.key||pin;
+    if(result.device)localStorage.jarvis_device_token=result.device;
+    $("pin").value="";connect();
+  }catch(e){
+    notice.textContent=e.message;
+    if(!pin&&localStorage.jarvis_device_token){clearTimeout(retry);retry=setTimeout(()=>pair(),5000)}
+  }
+}
+function connect(){
+  clearTimeout(retry);
+  if(!token)return;
+  if(socket){socket.onclose=null;socket.close()}
+  state.textContent="Connessione…";
+  socket=pcSocket("/ws");
+  function ready(){
+    delay=800;notice.textContent="";feed.replaceChildren();
+    $("panel").hidden=false;$("pair").hidden=true;orb.disabled=false;
+    state.textContent=homePC?"✓ PC":"Connesso";$("agenda").hidden=false;
+    state.classList.toggle("connected",homePC);
+    if(embedded)parent.postMessage("jarvis-local-ready","https://jarvis-agenda-f94533b0.pulpitocosimoalessandro.workers.dev");
+    if(initialTool && tools.some(([key])=>key===initialTool) && !connect.opened){
+      connect.opened=true;
+      showTool(initialTool);
+    }
+    if(openAgenda&&!calendar.opened){calendar.opened=true;calendar()}
+  };
+  if(!homePC)socket.onopen=ready;
+  socket.onmessage=({data})=>{
+    const item=JSON.parse(data);
+    if(item.type==="pc_ready" && homePC){ready();return}
+    if(item.type==="agenda_due"){
+      showDue(item.title,item.text);
+      if($("planner").open)agenda();
+      return;
+    }
+    if(item.type==="status"){if(homePC)return;state.textContent=item.state==="active"?"Online":"In attesa";return}
+    if(item.type==="sys" && /connection established|device reconnected/i.test(item.text))return;
+    if(!item.text||!["log","sys"].includes(item.type))return;
+    const p=document.createElement("p");p.className=item.speaker||"sys";p.textContent=item.text;
+    feed.append(p);if(feed.children.length>90)feed.firstChild.remove();feed.scrollTop=feed.scrollHeight;
+  };
+  socket.onclose=e=>{
+    stopVoice();
+    if(homePC){logout();return}
+    if(e.code===4001){
+      if(ticket){joinDashboard();return}
+      if(localStorage.jarvis_device_token){pair();return}
+      logout();notice.textContent="Accesso terminato.";return
+    }
+    state.textContent="Riconnessione…";retry=setTimeout(connect,delay);delay=Math.min(12000,delay*2);
+  };
+}
+function flush(v){
+  v.next=0;
+  v.lastPacket=0;v.jitter=0;v.packetDuration=0;
+  for(const node of v.playing) node.stop();
+  v.playing.clear();
+}
+function stopVoice(){
+  const v=voice; voice=null;
+  if(v){
+    v.stream?.getTracks().forEach(track=>track.stop());
+    v.ws?.close();flush(v);v.ctx.close().catch(()=>{});
+  }
+  mic.classList.remove("live");$("toolMic").hidden=true;
+  mic.textContent="Parla con Jarvis";orb.setAttribute("aria-pressed","false");
+}
+async function toggleVoice(){
+  if(voice)return stopVoice();
+  notice.textContent="";
+  if(!isSecureContext||!navigator.mediaDevices?.getUserMedia){
+    notice.textContent="Serve HTTPS con certificato attendibile e accesso al microfono.";return
+  }
+  let stage="Context";
+  try{
+    const v=voice={ctx:new AudioContext({latencyHint:"interactive"}),playing:new Set(),next:0,level:0,jitter:0};
+    v.meter=v.ctx.createAnalyser();
+    v.meter.fftSize=256;
+    v.buffer=new Float32Array(v.meter.fftSize);
+    v.meter.connect(v.ctx.destination);
+    mic.textContent="Annulla";
+    await v.ctx.resume();
+    stage="Microfono";
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    if(v!==voice){stream.getTracks().forEach(t=>t.stop());return}
+    v.stream=stream;
+    stage="WebSocket";
+    const ws=v.ws=pcSocket("/ws/phone-audio");ws.binaryType="arraybuffer";
+    ws.onclose=e=>{if(voice!==v)return;stopVoice();notice.textContent=e.code===1013?"Microfono già in uso su un altro telefono.":"Audio scollegato. Tocca Parla per riprendere."};
+    ws.onmessage=({data})=>{
+      if(v!==voice)return;
+      if(typeof data==="string"){
+        const cfg=JSON.parse(data);
+        if(cfg.type==="audio_flush")flush(v);
+        if(cfg.type==="audio_config")v.output=cfg.output_sample_rate;
+        return;
+      }
+      const pcm=new Int16Array(data), ctx=v.ctx;
+      const buffer=ctx.createBuffer(1,pcm.length,v.output||24000), channel=buffer.getChannelData(0);
+      for(let i=0;i<pcm.length;i++)channel[i]=pcm[i]/32768;
+      const source=ctx.createBufferSource();source.buffer=buffer;source.connect(v.meter);
+      v.playing.add(source);source.onended=()=>v.playing.delete(source);
+      // Absorb variable network delay once at startup and after an underrun.
+      // Keep successive frames contiguous even if a packet arrives just in time.
+      const now=ctx.currentTime;
+      if(v.lastPacket && now-v.lastPacket<.6)
+        v.jitter=.88*v.jitter+.12*Math.abs(now-v.lastPacket-v.packetDuration);
+      v.lastPacket=now;v.packetDuration=buffer.duration;
+      if(v.next<now+.002)v.next=now+Math.min(.18,.055+v.jitter*2);
+      const speed=1+Math.min(.05,Math.max(0,v.next-now-.22)*.16);
+      source.playbackRate.value=speed;
+      source.start(v.next);v.next+=buffer.duration/speed;
+    };
+    stream.getTracks()[0].onended=()=>{if(v===voice)stopVoice()};
+    stage="AudioWorklet";
+    const url=URL.createObjectURL(new Blob([document.getElementById("processor").textContent],{type:"text/javascript"}));
+    try{await v.ctx.audioWorklet.addModule(url)}finally{URL.revokeObjectURL(url)}
+    if(v!==voice)return;
+    stage="Nodo audio";
+    const processor=new AudioWorkletNode(v.ctx,"capture");
+    processor.port.onmessage=e=>{
+      if(ws.readyState===1&&ws.bufferedAmount<3840)ws.send(e.data);
+    };
+    v.input=v.ctx.createAnalyser();
+    v.input.fftSize=256;
+    v.ctx.createMediaStreamSource(stream).connect(v.input).connect(processor).connect(v.ctx.destination);
+    const ready=()=>{if(v!==voice)return;mic.classList.add("live");$("toolMic").hidden=false;mic.textContent="Termina voce";orb.setAttribute("aria-pressed","true")};
+    if(ws.readyState===1)ready();else ws.onopen=ready;
+  }catch(e){stopVoice();notice.textContent="Controlla il permesso del microfono e il certificato HTTPS. "+stage+" · "+e.name}
+}
+mic.onclick=orb.onclick=toggleVoice;
+$("login").onsubmit=e=>{e.preventDefault();pair($("pin").value.replace(/\s/g,"").toUpperCase())};
+$("send").onsubmit=async e=>{
+  e.preventDefault();if(batch)return;const input=$("message"),text=input.value.trim();if(!text)return;
+  try{await post("/api/command",{text});if(input.value.trim()===text)input.value="";notice.textContent=""}
+  catch(e){notice.textContent=e.message}
+};
+document.querySelectorAll("[data-action]").forEach(b=>b.onclick=async()=>{
+  if(b.dataset.action==="interrupt"&&voice)flush(voice);
+  try{await post("/api/"+b.dataset.action);notice.textContent=""}catch(e){notice.textContent=e.message}
+});
+$("leave").onclick=async()=>{
+  try{await post("/api/logout")}
+  catch{notice.textContent="Sessione chiusa qui. Revoca gli accessi anche dal PC."}
+  finally{logout()}
+};
+addEventListener("pagehide",()=>{
+  stopVoice();
+  if(homePC && socket){socket.onclose=null;socket.close()}
+});
+addEventListener("pageshow",e=>{if(homePC && e.persisted)location.reload()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopVoice()});
+const tools=[
+ ["mouse","Mouse","M6 9a6 6 0 0 1 12 0v6a6 6 0 0 1-12 0zM12 7v3"],
+ ["screen","Schermo","M3 4h18v13H3zM12 17v4M8 21h8"],
+ ["control","Audio","M4 10h4l5-5v14l-5-5H4zM16 8q4 4 0 8M19 5q6 7 0 14"],
+ ["more","Altro","M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"],
+ ["smarthome","Casa","M2 11l10-9 10 9M5 9v12h14V9M10 21v-7h4v7"],
+ ["plugs","Prese","M8 3v5M16 3v5M5 8h14v4a7 7 0 0 1-14 0zM12 19v3"],
+ ["automations","Automazioni","M14 2L5 14h6l-1 8 9-12h-6z"],
+ ["plugins","Plugin","M3 5h6a3 3 0 1 1 6 0h5v6a3 3 0 1 0 0 6v4H3z"],
+ ["apps","Applicazioni","M3 4h18v16H3zM3 9h18M10 9v11"],
+ ["security","Sicurezza","M12 2l8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6"],
+ ["diag","Sistema","M2 12h5l3-9 4 18 3-9h5"],
+ ["development","Sviluppo","M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"],
+ ["chat","Chat e file","M4 4h16v13H9l-5 4zM8 9h8M8 13h5"]
+];
+function showTool(id){
+  if(id==="more")return $("drawer").showModal();
+  $("drawer").close();
+  $("toolName").textContent=tools.find(t=>t[0]===id)[1];
+  $("tool").hidden=false;
+  $("toolMic").hidden=!voice;
+  const frame=document.createElement("iframe");
+  frame.title=$("toolName").textContent;
+  frame.src=(homePC?"/pc/tools/#":"/console#")+id;
+  $("tool").append(frame);
+}
+function closeTool(){
+  $("tool").querySelector("iframe")?.remove();
+  $("tool").hidden=true;
+}
+function icon(path){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'}
+for(const [i,[id,label,path]] of tools.entries()){
+  const b=document.createElement("button");
+  b.innerHTML=icon(path)+label;
+  if(id==="more")b.id="more";
+  b.onclick=()=>showTool(id);
+  if(i<4)$("shortcuts").append(b);
+  if(id!=="more"){
+    const other=b.cloneNode(true);other.onclick=b.onclick;$("allTools").append(other);
+  }
+}
+$("back").onclick=closeTool;
+$("toolMic").onclick=()=>{stopVoice();$("toolMic").hidden=true};
+$("power").onclick=async()=>{
+  const area=$("bootInfo"), profile=$("profile");
+  area.hidden=!area.hidden;
+  $("power").setAttribute("aria-expanded",String(!area.hidden));
+  if(area.hidden)return;
+  profile.textContent="Lettura della scheda di rete…";
+  area.scrollIntoView({block:"nearest"});
+  try{
+    const values=await post("/api/wake-profile");
+    profile.replaceChildren();
+    for(const [key,name] of Object.entries({name:"Nome",mac:"MAC",ip:"IP del PC",broadcast:"Broadcast",port:"Porta UDP"})){
+      const term=document.createElement("dt"),value=document.createElement("dd");
+      term.textContent=name;value.textContent=values[key];value.tabIndex=0;
+      value.onclick=async()=>{
+        try{await navigator.clipboard.writeText(value.textContent);term.textContent="Copiato";setTimeout(()=>term.textContent=name,1200)}
+        catch{term.textContent=name}
+      };
+      profile.append(term,value);
+    }
+    area.scrollIntoView({block:"nearest"});
+  }catch{profile.textContent="Scheda non disponibile. Controlla la rete del PC."}
+};
+
+let batch=null;
+const picker=$("attachments"), transfer=$("transfer"), progress=transfer.querySelector("progress");
+function uploadOne(file,job){
+  return new Promise((resolve,reject)=>{
+    const data=new FormData();
+    data.append("file",file,file.name);
+    const xhr=job.xhr=new XMLHttpRequest();
+    xhr.open("POST",bridge+"/api/upload");
+    xhr.setRequestHeader("Authorization","Bearer "+token);
+    xhr.responseType="json";
+    xhr.timeout=15*60*1000;
+    xhr.upload.onprogress=e=>{
+      if(!e.lengthComputable)return;
+      progress.value=Math.round(e.loaded*100/e.total);
+      $("fileStatus").textContent=progress.value===100?"Salvataggio sul PC…":progress.value+"% · "+(file.size/1048576).toFixed(1)+" MB";
+    };
+    xhr.onload=()=>{
+      if(xhr.status===200 && xhr.response?.ok){resolve(xhr.response);return}
+      reject(Error(({401:"Sessione scaduta. Ricollega il telefono.",413:homePC?"Limite di 8 MB per file.":"Limite di 500 MB per file.",423:"PC bloccato.",503:"Caricamento non disponibile sul PC."})[xhr.status]||"Salvataggio non riuscito."));
+    };
+    xhr.onabort=()=>reject(Error("Invio interrotto."));
+    xhr.onerror=xhr.ontimeout=()=>reject(Error("Connessione interrotta. Verifica il file sul PC."));
+    xhr.send(data);
+  });
+}
+function cancelFiles(){
+  if(!batch)return;
+  batch.cancelled=true;
+  batch.xhr?.abort();
+}
+$("cancelUpload").onclick=cancelFiles;
+$("clip").onclick=()=>picker.click();
+picker.onchange=async()=>{
+  const files=Array.from(picker.files);
+  picker.value="";
+  if(!files.length||batch)return;
+  const job=batch={cancelled:false};
+  const send=$("send").querySelector(".primary");
+  $("clip").disabled=send.disabled=true;
+  notice.textContent="";
+  transfer.hidden=false;
+  try{
+    for(const [index,file] of files.entries()){
+      if(job.cancelled)break;
+      $("filename").textContent=(files.length>1?(index+1)+"/"+files.length+" · ":"")+file.name;
+      progress.value=0;
+      $("fileStatus").textContent="Invio al PC…";
+      try{
+        const limit=homePC?8:500;
+        if(file.size>limit*1024*1024)throw Error("Limite di "+limit+" MB per file.");
+        const saved=await uploadOne(file,job);
+        if(!token)break;
+        const result=document.createElement("p");
+        result.className="upload";result.textContent="✓  "+saved.name+" · sul PC";
+        feed.append(result);feed.scrollTop=feed.scrollHeight;
+      }catch(e){
+        if(token){
+          const result=document.createElement("p");
+          result.className="sys";result.textContent=file.name+" · "+e.message;
+          feed.append(result);feed.scrollTop=feed.scrollHeight;
+        }
+      }
+    }
+  }finally{
+    batch=null;transfer.hidden=true;
+    $("clip").disabled=send.disabled=false;
+  }
+};
+$("done").onclick=()=>$("drawer").close();
+$("home").onclick=()=>{$("message").focus();feed.scrollTop=feed.scrollHeight};
+$("drawer").onclick=e=>{if(e.clientY<$("drawer").getBoundingClientRect().top)$("drawer").close()};
+const reduced=setupScene(()=>voice,homePC?cloudAgenda:null);
+let awake;
+$("keep").onclick=async()=>{
+ try{
+  if(awake){await awake.release();return}
+  awake=await navigator.wakeLock.request("screen");
+  $("keep").setAttribute("aria-pressed",true);
+  awake.onrelease=()=>{awake=null;$("keep").setAttribute("aria-pressed",false)};
+ }catch{$("keep").textContent="Blocco schermo non disponibile"}
+};
+
+if(code)pair(code);else if(token)connect();else if(ticket)joinDashboard();else if(localStorage.jarvis_device_token)pair();
+</script>
+<script id="processor" type="text/plain">
+class Capture extends AudioWorkletProcessor{
+  constructor(){super();this.phase=0;this.sum=0;this.n=0;this.frame=new Int16Array(320);this.index=0}
+  process(inputs){
+    const channel=inputs[0]?.[0];if(!channel)return true;
+    for(const sample of channel){
+      this.sum+=sample;this.n++;this.phase+=16000;
+      if(this.phase>=sampleRate){
+        this.phase-=sampleRate;
+        this.frame[this.index++]=Math.max(-32768,Math.min(32767,Math.round(this.sum/this.n*32767)));
+        this.sum=this.n=0;
+        if(this.index===320){this.port.postMessage(this.frame.buffer,[this.frame.buffer]);this.frame=new Int16Array(320);this.index=0}
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("capture",Capture);
+</script>
+</body></html>

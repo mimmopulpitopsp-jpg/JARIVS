@@ -400,8 +400,9 @@ def _config() -> dict:
 
 
 def _accent() -> str:
-    color = str(_config().get("ui_color") or "").strip()
-    return color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "#38d6ff"
+    from gui.theme import C
+    colour = C.PRI
+    return colour
 
 
 # ─────────────────────────────────────────────────────────────────────────────

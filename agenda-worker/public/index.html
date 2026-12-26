@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>Jarvis · Dashboard</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+<script src="/planner.js" defer></script>
+<script src="/voice.js" defer></script>
+<script src="/scene.js" defer></script>
+<script src="/remote.js" defer></script>
+<script src="/wake.js" defer></script>
+<link rel="stylesheet" href="/shelf.css">
+<script src="/shelf.js" defer></script>
+</head><body><main>
+<header><div id="brand"><svg viewBox="0 0 32 32" stroke="#92e5ff"><circle cx="16" cy="16" r="13" stroke-dasharray="34 7"/><circle cx="16" cy="16" r="9" stroke-dasharray="16 3"/><circle cx="16" cy="16" r="4" fill="#92e5ff"/></svg>JARVIS</div><button id="connection" title="Collega PC">Collega PC</button><button class="boot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v10M6.5 5.7a9 9 0 1 0 11 0"/></svg>Accendi PC</button><button id="agenda" aria-label="Agenda e notifiche" hidden><svg viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4"/></svg></button></header>
+<button id="orb" aria-label="Attiva o termina la voce" aria-pressed="false"><canvas width="720" height="720" id="core"></canvas></button>
+<section id="space">
+<div id="voicebar">
+<button id="recall" aria-label="Memoria"><svg viewBox="0 0 24 24"><path d="M4 5h16v13H9l-5 4zM8 9h8M8 13h5"/></svg></button>
+<button class="primary" id="listen"><span id="listenLabel">Parla con Jarvis</span></button>
+<button id="stop" aria-label="Interrompi"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="4"/></svg></button>
+</div>
+<button id="activeTimer" hidden></button><div id="voiceState" role="status">Pronto</div><div id="log" role="log" aria-live="polite"></div>
+<button id="attachment" hidden aria-label="Rimuovi allegato"></button>
+<form id="chat">
+<button type="button" id="clip" aria-label="Invia file"><svg viewBox="0 0 24 24"><path d="M20 11l-8 8a6 6 0 0 1-8-8l8-8a4 4 0 0 1 6 6l-8 8a2 2 0 0 1-3-3l8-8"/></svg></button>
+<input id="message" aria-label="Messaggio" placeholder="Chiedi a Jarvis…" maxlength="1000" required>
+<button class="primary" id="send" aria-label="Invia"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+<nav id="shortcuts"><button id="home" class="active"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/></svg>Voce</button></nav>
+</section><p role="status" id="status"></p></main>
+<dialog id="planner">
+<header><time id="today"></time><button data-close>Chiudi</button></header>
+<div class="row"><h2>Agenda condivisa</h2><button id="refresh" aria-label="Aggiorna">Aggiorna</button></div>
+<button id="push">Attiva notifiche</button>
+<button id="renewPush" hidden>Ripristina notifiche</button>
+<p id="hint"></p>
+<section>
+<nav><button data-kind="reminder" aria-pressed="true">Promemoria</button><button data-kind="timer">Timer</button><button data-kind="alarm">Sveglia</button></nav>
+<form id="new" novalidate>
+<input id="text" aria-label="Messaggio" placeholder="Cosa vuoi ricordare?" maxlength="500" required>
+<div id="schedule"><input id="day" type="date" aria-label="Data" required>
+<input id="when" type="time" aria-label="Ora" required></div>
+<div id="duration" hidden>
+<label><input id="minutes" type="number" step="1" min="0" max="1440" value="5" aria-label="Minuti"> min</label>
+<label><input id="seconds" type="number" step="1" min="0" max="59" value="0" aria-label="Secondi"> sec</label>
+</div>
+<div id="presets" hidden><button type="button" data-min="1">1 min</button><button type="button" data-min="5">5 min</button><button type="button" data-min="15">15 min</button><button type="button" data-min="30">30 min</button></div>
+<button type="submit" class="primary" id="add">Aggiungi promemoria</button>
+<p id="agendaStatus" role="status"></p>
+</form>
+</section>
+<div class="row"><h2>In programma</h2></div>
+<div id="items"></div>
+</dialog>
+<dialog id="drawer">
+<header><h2>Centro di controllo</h2><button id="done">Chiudi</button></header>
+<div id="allTools" class="toolgrid"></div>
+<h3>Aspetto</h3><div class="choices"><button data-scene="plasma">Plasma</button><button data-scene="sfera">Sfera</button><button data-scene="vortice">Vortice</button></div>
+<div class="choices"><button id="black">Sfondo nero</button><button id="keep" aria-pressed="false">Schermo acceso</button></div>
+
+<h3>Voce</h3>
+<div class="choices" id="voices"><button data-voice="Charon">Charon</button><button data-voice="Algieba">Algieba</button><button data-voice="Orus">Orus</button></div>
+<button id="preview">Ascolta la voce in inglese</button><p id="voiceHint">Il timbro cambia alla prossima conversazione.</p>
+<div class="choices"><button id="memOpen">Memoria</button>
+<button id="enroll" hidden>Configura dispositivo</button>
+<button id="addPhone" hidden>Aggiungi dispositivo</button></div>
+<p id="setupState" role="status"></p>
+<details id="wakeSetup"><summary>Configura accensione PC</summary>
+<h3>Da un’altra rete</h3>
+<p id="relayState" role="status"></p>
+<p>Lascia acceso il telefono Android sul Wi-Fi di casa. Apri su Android la <a href="/android.html" target="_blank" rel="noopener">guida per Termux</a>. Sul computer avvia <b>Configura Android.cmd</b> per ottenere il codice con i dati Ethernet già inseriti.</p>
+<div id="wakeAdmin" hidden>
+<a href="/wake_relay.py" download>Scarica il programma per il dispositivo di casa</a>
+<p>In alternativa genera qui il codice e inserisci a mano i dati visibili in Collega PC → Altro → Accensione PC.</p>
+<button id="newRelay">Genera codice</button> <button id="forgetRelay">Revoca</button>
+<textarea hidden readonly rows="1" id="relayToken" aria-label="Codice di accensione"></textarea>
+</div>
+<p id="wakeHelp">Puoi revocare il dispositivo aprendo Remote sul PC, poi Altro → Configura accensione PC.</p>
+<h3>Dal Wi-Fi di casa</h3>
+<p>Installa <a href="https://apps.apple.com/it/app/wake-me-up-wake-on-lan/id1465416032" rel="noreferrer">Wake Me Up</a> e consenti l’accesso alla rete locale. Premi Collega PC, apri Altro → Accensione PC e copia i dati in un profilo chiamato <b>Jarvis</b>.</p>
+<p>In Comandi Rapidi crea <b>Accendi PC</b> con l’azione di risveglio di Wake Me Up per Jarvis. Dopo il risveglio accedi a Windows. L’avvio da spento dipende dal firmware.</p>
+<a href="shortcuts://run-shortcut?name=Accendi%20PC">Avvia il comando rapido iOS</a></details>
+<details><summary>Note su questo dispositivo</summary>
+<textarea id="notes" rows="5" maxlength="16000" aria-label="Note locali" placeholder="Scrivi qui…"></textarea>
+<small>Salvate solo in questa app, anche senza rete.</small></details>
+</dialog>
+<dialog id="memory">
+<header><h2>Memoria</h2><button data-close>Chiudi</button></header>
+<section class="pcFacts"><b id="pcFacts">Memoria del PC</b>
+<small id="pcSync"></small><button id="pausePC" disabled>Disattiva copia</button></section>
+<p>Jarvis ricorda gli ultimi 12 scambi di voce e chat tra i dispositivi collegati alla dashboard. Il testo viene salvato nel cloud. L’audio non viene archiviato da questa app.</p>
+<label for="profile">Cosa deve ricordare sempre?</label>
+<textarea id="profile" maxlength="1000" rows="4" placeholder="Nome, preferenze, progetti…"></textarea>
+<div class="choices"><button id="forget">Cancella chat e preferenze</button><button class="primary" id="saveProfile">Salva</button></div>
+<p role="status" id="memoryState"></p>
+</dialog>
+<section id="tool" hidden>
+<header><button id="back">‹ Jarvis</button><b id="toolName"></b><button id="relink">Riprova</button></header>
+<div id="waiting"><p id="pcMessage"></p></div>
+</section>
+</body></html>

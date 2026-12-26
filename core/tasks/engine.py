@@ -208,7 +208,8 @@ class TaskEngine:
         copied = self._copy_inputs(tid, files or [])
         not_before = float(not_before or 0)
         task_doc = {
-            "id": tid, "agent": prof.name, "title": _title(title or text), "task": text,
+            "id": tid, "agent": self._agent_name(agent, prof),
+            "title": _title(title or text), "task": text,
             "origin": origin, "deliver": deliver if deliver in ("voice", "panel", "silent") else "voice",
             "status": "scheduled" if not_before > now else "queued",
             "created": now, "started": 0.0, "finished": 0.0, "not_before": not_before,
@@ -224,6 +225,9 @@ class TaskEngine:
         self._event(tid, "state", task_doc["status"])
         self._wake.set()
         return self.store.get(tid)
+
+    def _agent_name(self, requested, profile):
+        return profile.name
 
     def get(self, tid: str) -> dict | None:
         return self.store.get(tid)

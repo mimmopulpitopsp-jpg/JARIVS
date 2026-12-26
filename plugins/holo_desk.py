@@ -1094,6 +1094,17 @@ PLUGIN_SETTINGS = {
 _desk = {"window": None}
 
 
+def _owner_name() -> str:
+    try:
+        from memory.config_manager import get_user_name
+        name = str(get_user_name() or "").strip()
+    except Exception:
+        name = ""
+    if name:
+        return name if name.lower().startswith("signor ") else f"Signor {name}"
+    return "Signor"
+
+
 def _setting(key: str, default):
     try:
         from memory.config_manager import get_plugin_setting
@@ -1109,41 +1120,6 @@ def _folder() -> Path:
         return Path(data_dir()) / "holo_desk"
     except Exception:
         return Path(__file__).resolve().parents[1] / "holo_desk_data"
-
-
-def _owner_name() -> str:
-    """Name shown by the desk, independent of the assistant's configured name."""
-    try:
-        from memory.config_manager import get_user_name
-        name = str(get_user_name() or "").strip()
-    except Exception:
-        name = ""
-    if name:
-        name = re.sub(r"^(il\s+)?signor\s+", "", name, flags=re.I).strip()
-        return f"Signor {name}" if name else "Signor Pulpito"
-    return "Signor Pulpito"
-
-
-def _personalize_desk(w) -> None:
-    """Give the Holo Desk a clear owner identity and avoid a generic 3D-head title."""
-    try:
-        w.setWindowTitle(f"Holo Desk — {_owner_name()} · JARVIS")
-    except Exception:
-        pass
-    try:
-        model = getattr(D, "ModelPanel", None)
-        if model is not None:
-            original_load = getattr(model, "_load_mesh", None)
-            if original_load is not None and not getattr(model, "_jarvis_personalized", False):
-                def _personal_load(self):
-                    result = original_load(self)
-                    if not str(self.options.get("path") or "").strip():
-                        self.title = "JARVIS"
-                    return result
-                model._load_mesh = _personal_load
-                model._jarvis_personalized = True
-    except Exception as exc:
-        print(f"[HoloDesk] personalization skipped: {exc}", flush=True)
 
 
 def _desk_file(name: str) -> Path:
@@ -1263,17 +1239,12 @@ def open_desk() -> tuple[bool, str]:
     first = not seen_guide.exists()
 
     def make():
-        try:
-            w = D.HoloDesk(_folder() / "layout.json", on_close=lambda: close_desk(),
-                           sounds=_setting("sounds", True), depth=_setting("depth", True),
-                           mode="overlay" if _setting("overlay", False) else "camera",
-                           on_focus=_gestures_captured, show_help=first)
-            _personalize_desk(w)
-            w.open_on(_screen())
-            return w
-        except Exception as exc:
-            print(f"[HoloDesk] open failed: {type(exc).__name__}: {exc}", flush=True)
-            return None
+        w = D.HoloDesk(_folder() / "layout.json", on_close=lambda: close_desk(),
+                       sounds=_setting("sounds", True), depth=_setting("depth", True),
+                       mode="overlay" if _setting("overlay", False) else "camera",
+                       on_focus=_gestures_captured, show_help=first)
+        w.open_on(_screen())
+        return w
     w = D.on_gui(make)
     if w is None:
         H.SERVICE.release(_NAME)

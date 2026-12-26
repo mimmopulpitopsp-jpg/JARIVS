@@ -43,7 +43,10 @@ def routines(parameters: dict, player=None) -> str:
     action = str(a.get("action") or "list").strip().lower()
     try:
         if action == "list":
+            from core.alerts import pending
             rows = [_row(eng, r) for r in eng.list()]
+            rows.extend(f"alert-{key} {kind} {datetime.fromtimestamp(due):%Y-%m-%d %H:%M} {text}"
+                        for key, due, text, kind in pending())
             quiet = eng.quiet_hours()
             return "\n".join(rows + [f"quiet hours: {quiet or 'off'}"]) if rows else "No routines."
 
@@ -75,6 +78,12 @@ def routines(parameters: dict, player=None) -> str:
             rid = found["id"] if found else ""
         if not rid:
             return outcome.failed("routines", "which routine? give its id (list shows them) or builtin")
+
+        if action == "remove" and rid.startswith("alert-"):
+            from core.alerts import cancel
+            if cancel(int(rid[6:])):
+                return outcome.done("routines", removed=rid)
+            return outcome.failed("routines", "no alert with that id")
 
         if action == "update":
             fields = {k: a[k] for k in ("name", "text", "deliver", "agent", "minutes", "quiet", "enabled")

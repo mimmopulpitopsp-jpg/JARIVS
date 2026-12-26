@@ -1,0 +1,36 @@
+# Home Assistant in Docker Desktop (Windows/macOS).  Avvio:  cd docker && docker compose up -d
+name: jarvis
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: homeassistant
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Rome
+    volumes:
+      - ./ha_config:/config          # configurazione e database: fai backup di questa cartella
+    ports:
+      - "8123:8123"                  # Docker Desktop non supporta 'network_mode: host' su Windows: si usano le porte
+
+  # OPZIONALE: JARVIS dentro Docker (solo per domotica + Alexa su un PC/server sempre acceso).
+  # Dentro un container JARVIS NON puo' controllare il tuo PC (app, finestre, schermo, microfono).
+  # Avvio:  docker compose --profile jarvis up -d --build
+  jarvis:
+    profiles: ["jarvis"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.jarvis
+    container_name: jarvis
+    restart: unless-stopped
+    environment:
+      JARVIS_HOME_ASSISTANT_BASE_URL: http://homeassistant:8123
+      JARVIS_DASHBOARD_HOST: 0.0.0.0     # raggiungibile solo da te: la porta e' pubblicata su 127.0.0.1
+      JARVIS_ALEXA_HOST: 0.0.0.0
+    volumes:
+      - ../config:/app/config
+      - ../data:/app/data
+    ports:
+      - "127.0.0.1:8787:8787"            # dashboard (MAI esporla su Internet)
+      - "127.0.0.1:8788:8788"            # endpoint Alexa (e' questa la porta da pubblicare col tunnel)
+    depends_on:
+      - homeassistant

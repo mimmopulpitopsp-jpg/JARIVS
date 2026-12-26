@@ -47,6 +47,10 @@ def background_tasks(parameters: dict, player=None) -> str:
     eng = desktop.ensure(player)
     a = dict(parameters or {})
     action = str(a.get("action") or "list").strip().lower()
+    if action == "architecture":
+        from core.development.index import describe
+        return outcome.untrusted("architecture", describe(eng.project, str(a.get("task") or ""),
+                                                           getattr(eng, "registry", None)))
 
     if action == "start":
         task = str(a.get("task") or "").strip()
@@ -65,13 +69,17 @@ def background_tasks(parameters: dict, player=None) -> str:
         except ValueError as e:
             return outcome.failed("background_tasks", str(e))
         starts = time.strftime("%Y-%m-%d %H:%M", time.localtime(not_before)) if not_before else "now"
+        if t.get("connector") and t["connector"] != "audit":
+            note = ("Waiting for human authorization in Attività or Sviluppo before execution."
+                    if t["endpoint"] else "DEMO only. No external service configured.")
+            return outcome.started("background_tasks", task_id=t["id"], agent=t["agent"], note=note)
         return outcome.started("background_tasks", task_id=t["id"], agent=t["agent"],
                                minutes=t["budget"]["minutes"], starts=starts,
                                note="the result is announced when it is done; the conversation "
                                     "carries on meanwhile")
 
     if action == "agents":
-        return "\n".join(f"{p.name}: {p.description} (default {p.minutes} min)"
+        return "auto · hermes · codex · development · audit\n" + "\n".join(f"{p.name}: {p.description} (default {p.minutes} min)"
                          for p in eng.agents(reload=True).values())
 
     if action == "list":
@@ -85,21 +93,30 @@ def background_tasks(parameters: dict, player=None) -> str:
     else:
         # No id: the task this most plausibly means — the latest still running,
         # or for a result, the latest at all.
-        pool = tasks if action == "result" else [t for t in tasks if t["status"] in ACTIVE]
+        pool = tasks if action == "result" else [t for t in tasks if t["status"] in ACTIVE + ("approval", "review", "applying")]
         task = pool[0] if pool else None
     if task is None:
         return outcome.failed("background_tasks", "no such task" if tid else "there is no task to act on")
 
     if action == "status":
         recent = [e["text"] for e in task.get("events") or [] if e["kind"] in ("progress", "tool")][-4:]
-        return outcome.done("background_tasks", task_id=task["id"], status=task["status"],
+        return outcome.done("background_tasks", task_id=task["id"], task_status=task["status"],
                             agent=task["agent"], title=task["title"], time=_minutes(task),
                             rounds=f"{task['used']['rounds']}/{task['budget']['rounds']}",
-                            recent=" | ".join(recent) or None, error=task.get("error") or None)
+                            recent=" | ".join(recent) or None, error=task.get("error") or None,
+                            model=task.get("model"), tests=task.get("tests"), changed=task.get("changed"))
     if action == "result":
+        if task["status"] == "review" and task.get("connector") in ("codex", "development"):
+            proposal = eng.preview(task["id"])
+            if not proposal:
+                return outcome.failed("background_tasks", "Confronto non disponibile.")
+            return (outcome.done("background_tasks", task_id=task["id"], task_status="review",
+                                 applied=False, files=task.get("changed"), tests=task.get("tests"),
+                                 note="Apri Attività o Sviluppo per esaminare il confronto.")
+                    + "\n" + outcome.untrusted("proposal", proposal["reason"] + "\n" + proposal["impact"]))
         if task["status"] != "done":
-            return outcome.done("background_tasks", task_id=task["id"], status=task["status"],
-                                note="not finished yet")
+            return outcome.done("background_tasks", task_id=task["id"], task_status=task["status"],
+                                error=task.get("error") or None, note="No completed result")
         return (outcome.done("background_tasks", task_id=task["id"], report=task.get("report") or None)
                 + "\n" + outcome.untrusted("task-result", (task.get("result") or "")[:12_000]))
     if action == "finish":
@@ -128,7 +145,12 @@ TOOL = {
         "an email, a short summary: just write it. "
         "start = hand the task to an agent — agent 'researcher' for research (it plans, reads "
         "sources in full, checks every quote against the page and writes a cited report), "
-        "'general' for other work; task = the whole request, self-contained, in the user's words; "
+        "'hermes' for delegated planning and reasoning, "
+        "'development' to improve JARVIS itself, fix a bug or develop a plugin without needing a filename. "
+        "'audit' diagnoses JARVIS from local evidence. 'codex' for explicit Codex requests. "
+        "Use action=architecture and task=question for JARVIS code, plugins, models and versions. "
+        "External runs need desktop approval. A DEMO is never a real result. "
+        "'general' for other work. task = the whole request, self-contained, in the user's words. "
         "minutes = the time budget when the user gives one ('research this for 10 minutes' -> 10); "
         "without one, 10 for research, more (20-40) when the user asks for something thorough or "
         "in depth; at = start later, "
@@ -146,9 +168,9 @@ TOOL = {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING",
-                       "enum": ["start", "list", "status", "result", "finish", "cancel", "steer", "agents"]},
+                       "enum": ["start", "list", "status", "result", "finish", "cancel", "steer", "agents", "architecture"]},
             "task": {"type": "STRING", "description": "for start: the whole task, self-contained"},
-            "agent": {"type": "STRING", "description": "for start: researcher | general"},
+            "agent": {"type": "STRING", "description": "researcher | general | auto | hermes | development (JARVIS) | audit | codex"},
             "minutes": {"type": "INTEGER", "description": "for start: time budget in minutes"},
             "at": {"type": "STRING", "description": "for start: when to begin, local time"},
             "deliver": {"type": "STRING", "enum": ["voice", "panel", "silent"],

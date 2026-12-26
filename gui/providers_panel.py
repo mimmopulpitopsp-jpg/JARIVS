@@ -530,7 +530,7 @@ class ProvidersOverlay(_HudOverlay):
         for. What is left is a provider id with no record of that, from before
         the record existed: the service is worked out from the address once,
         and its settings come along to the new id."""
-        if not sid or "@" in sid:
+        if not sid or sid == "gemini" or "@" in sid:
             return sid
         base, eid = self._parts(sid, kind)
         new = self._sid(base, eid)
@@ -899,6 +899,8 @@ class ProvidersOverlay(_HudOverlay):
 
         self._coding_combo = self._service_combo(
             "llm", ("Same as background requests", ""), fmt)
+        self._coding_combo.insertItem(
+            1, "☁  Gemini — Google text models", "gemini")
         # The sponsor's model sits directly under the default, where it is the
         # first real choice anybody sees — not buried twelfth in the list.
         for i in range(self._coding_combo.count()):
@@ -906,7 +908,7 @@ class ProvidersOverlay(_HudOverlay):
                 text = self._coding_combo.itemText(i)
                 data = self._coding_combo.itemData(i)
                 self._coding_combo.removeItem(i)
-                self._coding_combo.insertItem(1, text, data)
+                self._coding_combo.insertItem(2, text, data)
                 break
         self._select(self._coding_combo, sid)
         self._coding_combo.currentIndexChanged.connect(self._coding_changed)
@@ -915,6 +917,10 @@ class ProvidersOverlay(_HudOverlay):
         if not sid:
             lay.addWidget(self._label(
                 "Code is written by whatever answers background requests above.",
+                7, C.TEXT_DIM))
+        elif sid == "gemini":
+            lay.addWidget(self._label(
+                "Uses the Gemini text-model ladder and the Gemini API key.",
                 7, C.TEXT_DIM))
         elif sid == self._sidecar:
             lay.addWidget(self._label(
@@ -939,7 +945,7 @@ class ProvidersOverlay(_HudOverlay):
         sid = self._coding_combo.currentData() or ""
         self._remember_edits()
         self._coding = sid
-        if sid:
+        if sid and sid != "gemini":
             self._apply_entry("llm", sid)
             self._fetch_models(sid)
         QTimer.singleShot(0, self._rebuild_body)
@@ -1178,8 +1184,3 @@ class ProvidersOverlay(_HudOverlay):
         used = {sid: get_provider_config(sid) for sid in pipe.values() if sid} \
             if mode == "pipeline" else {}
         return json.dumps([mode, pipe, used], sort_keys=True, default=str)
-
-
-# Mark 58: the HUD frame, as on every other pop-up (gui/overlays._framed).
-from gui.overlays import _framed  # noqa: E402
-_framed(ProvidersOverlay)

@@ -1,0 +1,5 @@
+config/apis.toml
+data/
+__pycache__/
+*.pyc
+.env

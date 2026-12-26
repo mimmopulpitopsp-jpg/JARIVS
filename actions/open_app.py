@@ -289,8 +289,13 @@ def _say(player, instruction: str) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 #  Launch + verify, off the conversation's thread
 # ─────────────────────────────────────────────────────────────────────────────
+def _route(app, monitor):
+    from actions.window_control import window_control
+    return window_control({"action": "move_to_monitor", "app": app, "monitor": monitor})
+
+
 def _launch_and_verify(player, spoken: str, launcher_name: str,
-                       before: set[int]) -> None:
+                       before: set[int], monitor="") -> None:
     """The part that takes seconds. Speaks ONLY when something needs saying.
 
     Silence means it worked: the window is on the user's screen and a second
@@ -307,6 +312,11 @@ def _launch_and_verify(player, spoken: str, launcher_name: str,
             spoken, before, timeout=_LAUNCH_TIMEOUT
         )
         if appeared is not None:
+            if monitor:
+                result = _route(spoken, monitor)
+                _log(player, result)
+                _say(player, f"Report the verified window result briefly: {result}")
+                return
             _log(player, f"{get_assistant_name()}: {appeared.label} is open.")
             return
 
@@ -337,6 +347,7 @@ def open_app(parameters=None, response=None, player=None,
     if not spoken:
         return outcome.failed("open_app", "no application name was given")
 
+    monitor = str((parameters or {}).get("monitor") or "")
     if _SYSTEM not in _LAUNCHERS:
         return outcome.failed(
             "open_app", f"this operating system ({_SYSTEM}) is not supported",
@@ -375,6 +386,8 @@ def open_app(parameters=None, response=None, player=None,
         except Exception:
             raised = None
         if raised is not None and raised.ok:
+            if monitor:
+                return _route(listed.name, monitor)
             _log(player, f"{get_assistant_name()}: {listed.name} brought to the front.")
             return _then_screen_agent(outcome.done(
                 "open_app", app=spoken, matched=listed.name,
@@ -418,6 +431,8 @@ def open_app(parameters=None, response=None, player=None,
         # running Store app, and that is the path that ends up serving them.
         for candidate in existing[:8]:
             if appidentity.focus(candidate):
+                if monitor:
+                    return _route(spoken, monitor)
                 _log(player, f"{get_assistant_name()}: {candidate.label} brought to the front.")
                 return _then_screen_agent(outcome.done(
                     "open_app", app=spoken, matched=candidate.label,
@@ -448,7 +463,7 @@ def open_app(parameters=None, response=None, player=None,
 
     threading.Thread(
         target=_launch_and_verify,
-        args=(player, spoken, launcher_name, before),
+        args=(player, spoken, launcher_name, before, monitor),
         daemon=True, name=f"open-app-{spoken[:20]}",
     ).start()
 
@@ -487,10 +502,8 @@ def _then_screen_agent(result: str) -> str:
             return result
     except Exception:
         return result
-    return (f"{result} -- If the user asked only to open it, say it is opening. If they "
-            f"asked for ANYTHING more in it (add, make, change, find, show how...), call "
-            f"screen_agent NOW, in this same turn, with the whole task: it waits for the "
-            f"program, looks at the screen and keeps going until the task is done.")
+    return (f"{result} -- If the user explicitly requested OpenSkydive, JARVIS Dive, or Dive mode, use openskydive for the "
+            "desktop task even if it is simple. Otherwise prefer the app's native tool or API.")
 
 
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
@@ -509,9 +522,10 @@ TOOL = {
         "the user wants a program opened and nothing more. When they also want "
         "something DONE in it after it opens (add a cube in Blender, make a "
         "playlist, change a setting, show them how to do something there), that "
-        "is NOT this tool: call screen_agent once with the whole request — it "
-        "opens the program itself and then does the rest by looking at the "
-        "screen. Put the application's name in 'app_name' exactly as the user "
+        "requires the dedicated native action, plugin or API. If the user explicitly asks for "
+        "OpenSkydive, JARVIS Dive or Dive mode, call openskydive even for a simple desktop action; "
+        "otherwise prefer a direct native action. "
+        "Put the application's name in 'app_name' exactly as the user "
         "said it. "
         "This tool answers immediately and confirms the launch in the "
         "background: on status=started say only that it is opening, never that "
@@ -531,6 +545,7 @@ TOOL = {
     "parameters": {
         "type": "OBJECT",
         "properties": {
+            "monitor": {"type": "STRING", "description": "Optional target display. Use 2 for TV / secondo monitor, 1 for primary."},
             "app_name": {
                 "type": "STRING",
                 "description": (

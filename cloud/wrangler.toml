@@ -1,0 +1,24 @@
+name = "jarvis"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "./web"
+binding = "ASSETS"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "GUARD"
+class_name = "Guard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Guard"]
+
+[vars]
+GEMINI_MODEL = "gemini-flash-lite-latest"
+DAILY_CHAT_LIMIT = "300"
+SESSION_EPOCH = "2"

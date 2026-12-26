@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir "cryptography>=42" certifi pypdf python-docx
+COPY jarvis ./jarvis
+COPY plugins ./plugins
+COPY web ./web
+CMD ["python", "-m", "jarvis", "serve"]

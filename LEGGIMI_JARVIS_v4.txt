@@ -1,0 +1,7 @@
+INSTALLAZIONE
+1. Fai una copia di sicurezza della cartella di JARVIS.
+2. Copia le cartelle core, gui e plugins di questo zip sopra il progetto, sostituendo i file.
+3. Riavvia. Look > Centre: ARC, REACTOR, FACE, SFERA, PUNTI, VORTICE, UMANO.
+Comandi: "apri il cervello 3D", "apri il network radar".
+La lente si accende da sola (icona: sinistro scrivi, destro nascondi).
+Il radar va usato solo sulla tua rete.

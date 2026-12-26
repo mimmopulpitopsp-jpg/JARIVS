@@ -103,6 +103,15 @@ class CallbackHost:
         self.ready, self.idle_seconds, self.say = ready, idle_seconds, say
         self.prompt, self.builtin, self.log = prompt, builtin, log
 
+    def queue_reminder(self, text):
+        import time
+        from core.alerts import schedule
+        # Scheduled occurrences already have their own push entry, including
+        # when the PC was asleep at delivery time. Manual runs still notify.
+        current = engine().firing() if engine() else None
+        mirrored = current and not current.get("system") and 0 < (current.get("next_ts") or 0) <= time.time()
+        schedule(time.time(), text, "reminder", local_only=bool(mirrored))
+
     def start_task(self, text, agent, minutes, deliver):
         from core.tasks import desktop as tasks
         tasks.ensure().start(text, agent=agent, minutes=minutes, deliver=deliver, origin="routine")

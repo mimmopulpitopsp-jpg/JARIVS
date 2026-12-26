@@ -57,31 +57,85 @@
           </form>
           <p id="invite-message" class="message" aria-live="polite"></p>
         </div>
-        <section id="remote-panel" hidden>
-          <h2>Controllo remoto admin</h2>
-          <p class="muted">Solo admin con MFA. Screenshot e comandi raggiungono il PC JARVIS collegato; non condividere questo account.</p>
-          <form id="remote-chat-form">
-            <label for="remote-chat-input">Chiedi a JARVIS sul PC (es. “apri Blocco note”)</label>
-            <textarea id="remote-chat-input" maxlength="1000" required></textarea>
-            <button type="submit">Invia al PC</button>
-          </form>
-          <div class="remote-actions">
-            <button type="button" class="secondary" id="remote-screen-button">Aggiorna schermo</button>
-            <button type="button" class="secondary" id="remote-wake-button">Attiva JARVIS</button>
-            <button type="button" class="secondary" id="remote-sleep-button">Metti in pausa</button>
+        <section id="remote-panel" class="remote-dashboard" hidden>
+          <div class="remote-heading">
+            <div>
+              <p class="eyebrow">JARVIS · REMOTE CONTROL</p>
+              <h2>Controllo del computer</h2>
+            </div>
+            <span class="remote-badge">ADMIN · MFA</span>
           </div>
-          <div class="remote-actions">
-            <button type="button" class="secondary" id="remote-volume-button">Leggi volume</button>
-            <button type="button" class="secondary" id="remote-mute-button">Muto</button>
-            <input id="remote-volume" type="range" min="0" max="100" value="50" aria-label="Volume PC">
-            <button type="button" id="remote-volume-set">Applica volume</button>
-          </div>
-          <div class="remote-actions">
-            <button type="button" class="secondary" id="remote-restart-button">Riavvia PC</button>
-            <button type="button" class="secondary" id="remote-shutdown-button">Spegni PC</button>
-          </div>
+          <nav class="remote-tabs" aria-label="Controlli remoti">
+            <button type="button" class="remote-tab active" data-remote-page="remote-assistant-page">Chat PC</button>
+            <button type="button" class="remote-tab" data-remote-page="remote-mouse-page">Mouse pad</button>
+            <button type="button" class="remote-tab" data-remote-page="remote-screen-page">Schermo</button>
+            <button type="button" class="remote-tab" data-remote-page="remote-control-page">Audio / Power</button>
+          </nav>
           <p id="remote-message" class="message" aria-live="polite"></p>
-          <img id="remote-screen" alt="Schermo del PC controllato; clicca un punto per fare clic" hidden>
+
+          <section id="remote-assistant-page" class="remote-page">
+            <div class="remote-card">
+              <div class="remote-title">Chat con JARVIS sul PC</div>
+              <p class="remote-help">Invia una richiesta alla sessione locale. L’accesso agli strumenti segue le conferme già attive sul PC.</p>
+              <form id="remote-chat-form">
+                <label for="remote-chat-input">Messaggio</label>
+                <textarea id="remote-chat-input" maxlength="1000" required></textarea>
+                <button type="submit">Invia al PC</button>
+              </form>
+            </div>
+          </section>
+
+          <section id="remote-mouse-page" class="remote-page" hidden>
+            <div class="remote-card">
+              <div class="remote-title">Touchpad del computer</div>
+              <p class="remote-help">Tocca per clic sinistro. Trascina per spostare il puntatore. Usa il pulsante destro per il menu contestuale.</p>
+              <div id="remote-mouse-pad" class="mouse-pad" role="application" aria-label="Touchpad remoto">
+                <span>Trascina o tocca</span>
+              </div>
+              <div class="remote-actions">
+                <button type="button" class="secondary" id="remote-right-click">Clic destro</button>
+              </div>
+            </div>
+          </section>
+
+          <section id="remote-screen-page" class="remote-page" hidden>
+            <div class="remote-card">
+              <div class="remote-title">Schermo del computer</div>
+              <p class="remote-help">Lo schermo del computer collegato è condiviso con gli utenti registrati. Tocca l’immagine per fare clic sul PC.</p>
+              <div class="remote-actions">
+                <button type="button" class="secondary" id="remote-screen-button">Aggiorna schermo</button>
+                <button type="button" class="secondary" id="remote-screen-fullscreen">Schermo intero</button>
+              </div>
+              <img id="remote-screen" alt="Schermo del PC; tocca un punto per fare clic" hidden>
+            </div>
+          </section>
+
+          <section id="remote-control-page" class="remote-page" hidden>
+            <div class="remote-card">
+              <div class="remote-title">Controllo JARVIS</div>
+              <p class="remote-help">La modalità Sleep richiede che la wake word sia attiva.</p>
+              <div class="remote-actions">
+                <button type="button" class="secondary" id="remote-wake-button">Wake</button>
+                <button type="button" class="secondary" id="remote-sleep-button">Sleep</button>
+              </div>
+              <div class="remote-divider"></div>
+              <div class="remote-title">Volume del computer</div>
+              <div class="remote-actions">
+                <button type="button" class="secondary" id="remote-volume-button">Leggi volume</button>
+                <input id="remote-volume" type="range" min="0" max="100" value="50" aria-label="Volume PC">
+                <button type="button" class="secondary" id="remote-mute-button">Muto</button>
+                <button type="button" id="remote-volume-set">Applica</button>
+              </div>
+              <div class="remote-divider"></div>
+              <div class="remote-title">Alimentazione</div>
+              <p class="remote-help">Spegnimento e riavvio richiedono una conferma esplicita.</p>
+              <div class="remote-actions">
+                <button type="button" class="danger" id="remote-restart-button">Riavvia</button>
+                <button type="button" class="danger" id="remote-shutdown-button">Spegni</button>
+              </div>
+            </div>
+          </section>
+          <p class="muted">Il controllo del PC è riservato all’admin con MFA. Gli account standard usano solo la chat privata.</p>
         </section>
         <section id="chat-panel">
           <div class="account-row">
@@ -90,14 +144,18 @@
           </div>
           <select id="conversation-list" aria-label="Seleziona chat"></select>
           <div id="messages" class="messages" aria-live="polite"></div>
+          <p class="muted">Puoi parlare al microfono: JARVIS risponde qui in testo. Questa chat non parla e non esegue azioni sul PC; per il controllo completo usa il QR locale.</p>
           <form id="chat-form">
             <label for="chat-input">Messaggio</label>
             <textarea id="chat-input" maxlength="4000" required></textarea>
-            <button type="submit">Invia a JARVIS</button>
+            <div class="actions">
+              <button type="button" class="secondary" id="chat-mic" aria-pressed="false">Parla</button>
+              <button type="submit" id="chat-send">Invia a JARVIS</button>
+            </div>
           </form>
           <p id="chat-message" class="message" aria-live="polite"></p>
         </section>
-        <p class="muted">La sessione resta su questo dispositivo fino al logout. Non salviamo password o audio; le chat testuali sono private per account.</p>
+        <p class="muted">La sessione resta su questo dispositivo fino al logout. L’audio non viene salvato dal sito; il riconoscimento vocale può essere gestito dal browser. Le chat testuali sono private per account.</p>
       </section>
     </main>
     <script type="module" src="/src/main.js"></script>

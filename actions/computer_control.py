@@ -678,6 +678,10 @@ TOOL = {
     "description": (
         "Direct computer control: type, click, hotkeys, scroll, move mouse, "
         "screenshots, find elements on screen, and CLOSE an application. "
+        "For any request to mark, circle, underline, show or guide something "
+        "on screen, NEVER use screenshot or screen_find alone. Use the "
+        "screen_lens plugin with action='guide' or action='visual' so the "
+        "tentacle, floating orb and on-screen marker remain visible. "
         "Use action='close_app' with 'app_name' whenever the user asks to "
         "close, quit or exit a program - 'close Spotify', 'quit Chrome', "
         "'Ferme Steam', 'Schließ Word', 'Discord'u kapat' - in any language. "

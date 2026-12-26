@@ -81,7 +81,7 @@ _chosen_api: dict = {"input": None, "output": None}
 #      both sides. PortAudio's DirectSound output can be a silent sink: the
 #      stream opens and writes return immediately.
 #
-# The app now resamples at the boundary and opens the hardware at 44.1 kHz.
+# The app resamples at the boundary and prefers the device's native rate.
 # WDM-KS also requires callback streams and stereo on some Realtek endpoints;
 # probing and using that same mode is what makes those devices actually work.
 # The order remains a preference, not a promise: _usable() and
@@ -133,12 +133,17 @@ def _transport_works(idx: int, kind: str, api_key) -> bool:
                 data.fill(0)
 
         channels = _channels(idx, kind)
-        if kind == "output":
-            st = sd.OutputStream(samplerate=rate, channels=channels, dtype="int16",
-                                 blocksize=0, device=idx, callback=_cb)
-        else:
-            st = sd.InputStream(samplerate=rate, channels=channels, dtype="int16",
-                                blocksize=0, device=idx, callback=_cb)
+        factory = sd.OutputStream if kind == "output" else sd.InputStream
+        for hz, latency in stream_options(idx, kind, rate):
+            try:
+                st = factory(samplerate=hz, channels=channels, dtype="int16",
+                             blocksize=0, device=idx, latency=latency, callback=_cb)
+                rate = hz
+                break
+            except Exception:
+                continue
+        if st is None:
+            return False
         st.start()
         time.sleep(secs)
         ok = frames[0] > rate * secs * 0.3
@@ -198,7 +203,7 @@ def _channels(device, kind: str) -> int:
     """Use stereo when the endpoint requires it; callers can downmix/duplicate."""
     try:
         import sounddevice as sd
-        info = sd.query_devices(device)
+        info = sd.query_devices(device, kind)
         maximum = info.get("max_input_channels" if kind == "input"
                            else "max_output_channels", 0)
         return 2 if maximum >= 2 else 1
@@ -212,6 +217,50 @@ def input_channels(device) -> int:
 
 def output_channels(device) -> int:
     return _channels(device, "output")
+
+
+def stream_options(device, kind, rate):
+    """Prefer a responsive stream. Retry with conservative buffering on older drivers."""
+    try:
+        import sounddevice as sd
+        native = int(sd.query_devices(device, kind)["default_samplerate"])
+    except Exception:
+        native = rate
+    for hz in dict.fromkeys((native, rate)):
+        if hz > 0:
+            yield hz, "low"
+            yield hz, "high"
+
+
+def live_endpoint(name, kind):
+    """Keep the saved device, or use the shared Windows default before MME."""
+    device = resolve(name, kind)
+    if device is not None and device >= 0:
+        return device
+    try:
+        import sounddevice as sd
+        for api in sd.query_hostapis():
+            if "wasapi" in api["name"].lower():
+                default = api[f"default_{kind}_device"]
+                if default >= 0 and _usable(default, kind):
+                    return default
+    except Exception as exc:
+        print(f"[Audio] {kind} default: {exc}")
+    return None
+
+
+def microphone_mono(samples):
+    """Avoid cancelling a stereo microphone wired in opposite polarity."""
+    import numpy as np
+    if samples.ndim == 1 or samples.shape[1] == 1:
+        return samples.reshape(-1)
+    a, b = samples[:, 0].astype(np.float32), samples[:, 1].astype(np.float32)
+    left, right = a @ a, b @ b
+    if left > 16 * right or (a @ b) < -.25 * (left + right):
+        return samples[:, 0]
+    if right > 16 * left:
+        return samples[:, 1]
+    return ((a+b)*.5).astype(np.int16)
 
 
 def output_frame_wall_time(
@@ -241,12 +290,16 @@ def _usable(idx: int, kind: str) -> bool:
             if kind == "output":
                 data.fill(0)
 
-        if kind == "input":
-            st = sd.InputStream(samplerate=rate, channels=channels, dtype="int16",
-                                blocksize=0, device=idx, callback=_callback)
-        else:
-            st = sd.OutputStream(samplerate=rate, channels=channels, dtype="int16",
-                                 blocksize=0, device=idx, callback=_callback)
+        factory = sd.InputStream if kind == "input" else sd.OutputStream
+        for hz, latency in stream_options(idx, kind, rate):
+            try:
+                st = factory(samplerate=hz, channels=channels, dtype="int16",
+                             blocksize=0, device=idx, latency=latency, callback=_callback)
+                break
+            except Exception:
+                continue
+        if st is None:
+            return False
         st.start()
         deadline = time.monotonic() + 0.1
         while frames[0] == 0 and time.monotonic() < deadline:
@@ -261,6 +314,66 @@ def _usable(idx: int, kind: str) -> bool:
                 st.close()
             except Exception:
                 pass
+
+
+class MicrophoneInput:
+    """Keep energy above the speech bandwidth out of the 16 kHz signal."""
+
+    def __init__(self, rate, target=16000):
+        import numpy as np
+        self.rate = rate
+        self.target = target
+        self.kernel = None
+        if rate > target:
+            # At 48 kHz, simple decimation folds e.g. 13 kHz onto 3 kHz.
+            # A causal windowed sinc adds under 1 ms at common device rates.
+            half = max(16, round(rate * .0009))
+            taps = np.arange(-half, half + 1)
+            kernel = np.sinc(.86 * target / rate * taps) * np.hamming(taps.size)
+            self.kernel = (kernel / kernel.sum()).astype(np.float32)
+        self.reset()
+
+    def reset(self):
+        import numpy as np
+        self.converter = PCM16Resampler(self.rate, self.target)
+        if self.kernel is not None:
+            self.history = np.zeros(len(self.kernel) - 1, np.float32)
+
+    def process(self, samples):
+        import numpy as np
+        mono = microphone_mono(samples)
+        if self.kernel is not None and mono.size:
+            signal = np.concatenate((self.history, mono))
+            self.history[:] = signal[-self.history.size:]
+            mono = np.convolve(signal, self.kernel, mode="valid")
+            mono = np.rint(mono).clip(-32768, 32767).astype(np.int16)
+        return self.converter.process(mono)
+
+
+class SpeechGain:
+    """Smooth gain for quiet speech without lifting room noise between phrases."""
+    def __init__(self):
+        self.gain = 1.
+        self.floor = 70.
+
+    def apply(self, pcm):
+        import numpy as np
+        x = pcm.astype(np.float32)
+        rms = float(np.sqrt(np.mean(x*x)))
+        dt = len(x)/16000
+        if rms < max(200., self.floor*2):
+            self.floor += (min(rms,400.)-self.floor)*min(1.,dt*2)
+        target = min(3., max(1., 2400./max(1.,rms))) if rms > max(130.,self.floor*2.6) else 1.
+        # A loud syllable immediately after quiet speech needs headroom from
+        # its very first sample. Limiting only the target clips the attack.
+        limit = 30900./max(1.,float(np.max(np.abs(x))))
+        target = min(target, limit)
+        start = min(self.gain, limit)
+        self.gain = start + (target-start)*min(1.,dt*(30 if target<start else 8))
+        if start==self.gain==1.:
+            return pcm
+        x *= np.linspace(start,self.gain,len(x),dtype=np.float32)
+        return np.clip(x,-32768,32767).astype(np.int16)
 
 
 class PCM16Resampler:
@@ -351,6 +464,7 @@ def _name_similarity(wanted: str, candidate: str) -> float:
 _PSEUDO_DEVICES = (
     "sound mapper",        # Windows MME
     "primary sound",       # Windows DirectSound ("Primary Sound Capture Driver")
+    "driver audio principale",  # Italian Windows DirectSound alias
     "sysdefault",          # ALSA
     "default",             # ALSA / PulseAudio alias
     "dmix", "dsnoop",      # ALSA software mixing plugins
@@ -407,7 +521,13 @@ def _query() -> dict[str, list[str]]:
         # speakers only work on MME — and a single global choice cannot be right
         # for both.
         for kind in ("input", "output"):
-            for api_filter in list(preferred) + [None]:
+            order = list(preferred)
+            # Use the shared Windows mic so the stop recognizer and other
+            # applications can use the same endpoint while we are listening.
+            if kind == "input" and "wasapi" in order:
+                order.remove("wasapi")
+                order.insert(0, "wasapi")
+            for api_filter in order + [None]:
                 found = _collect(api_filter, kind)
                 if not found:
                     continue
@@ -417,6 +537,24 @@ def _query() -> dict[str, list[str]]:
                 _chosen_api[kind] = api_filter
                 out[kind] = [_display_name(n, devices) for _i, n in found]
                 break
+            # On Windows, WDM-KS can expose an HDMI endpoint with an
+            # unhelpful name such as "Output (AMD HD Audio HDMI out #0)",
+            # while WASAPI exposes it as "1 - SAMSUNG (...)".
+            # Keep WDM-KS as the playback transport, but merge usable
+            # Windows endpoint names so the TV remains selectable by name.
+            if kind == "output" and platform.system() == "Windows":
+                merged: list[str] = []
+                seen_names: set[str] = set()
+                for api_filter in ("wasapi", "wdm-ks", "mme", "directsound", None):
+                    for _idx, raw_name in _collect(api_filter, kind):
+                        name = _display_name(raw_name, devices)
+                        key = name.strip().casefold()
+                        if not key or key in seen_names:
+                            continue
+                        seen_names.add(key)
+                        merged.append(name)
+                if merged:
+                    out[kind] = merged
             if out[kind]:
                 print(f"[Audio] {kind}: using "
                       f"{_chosen_api[kind] or 'any host API'} "
@@ -432,12 +570,8 @@ def prefetch() -> None:
     """Warm the cache on a background thread. Called once at startup so the
     settings drawer never pays for enumeration on the Qt thread."""
     def _work():
-        global _cache
-        result = _query()
-        with _cache_lock:
-            _cache = result
-        print(f"[Audio] {len(result['input'])} input / "
-              f"{len(result['output'])} output devices found")
+        print(f"[Audio] {len(list_devices('input'))} input / "
+              f"{len(list_devices('output'))} output devices found")
     threading.Thread(target=_work, daemon=True, name="audio-devices").start()
 
 
@@ -445,13 +579,12 @@ def list_devices(kind: str, refresh: bool = False) -> list[str]:
     """Device names for 'input' or 'output'. Falls back to a synchronous query
     if the prefetch has not landed yet — correctness over the cache."""
     global _cache
+    # Startup prefetch, mic and speaker workers can arrive at once. A second
+    # simultaneous probe can make an exclusive device appear unavailable.
     with _cache_lock:
-        cached = None if refresh else _cache
-    if cached is None:
-        cached = _query()
-        with _cache_lock:
-            _cache = cached
-    return list(cached.get(kind, []))
+        if refresh or _cache is None:
+            _cache = _query()
+        return list(_cache.get(kind, []))
 
 
 def resolve(name: str, kind: str):
@@ -577,7 +710,7 @@ def measure_input(name: str, seconds: float = 3.0, on_level=None) -> dict:
     """Record from one microphone and report what actually arrived.
 
     -> {"ok", "peak", "level", "verdict"} — `level` is 0.0-1.0 for a meter,
-    `verdict` a short English sentence for the panel. Never raises: a device
+    `verdict` a short sentence for the panel. Never raises: a device
     that cannot be opened is a result, not an exception, because the user is
     standing in front of the panel waiting for an answer either way.
 
@@ -592,16 +725,27 @@ def measure_input(name: str, seconds: float = 3.0, on_level=None) -> dict:
         A person needs to see the thing respond to their voice to believe it
         is listening, and that is the entire point of the button.
     """
-    idx = resolve(name, "input")
+    idx = live_endpoint(name, "input")
     peak_seen = [0]
+    levels = []
+    clipping = 0
     try:
         import numpy as np
         import sounddevice as sd
 
-        rate = _RATES.get("input", 16000)
+        rate, _ = next(stream_options(idx, "input", _RATES["input"]))
+        channels = input_channels(idx)
+        mic = MicrophoneInput(rate)
 
         def _cb(indata, _frames, _t, _status):
-            block = int(np.abs(np.frombuffer(indata, dtype="int16")).max())                 if len(indata) else 0
+            nonlocal clipping
+            raw = np.frombuffer(indata, dtype="int16").reshape(-1, channels)
+            samples = mic.process(raw).astype(np.float32)
+            if not samples.size:
+                return
+            clipping += int(np.mean(np.abs(raw.astype(np.float32)) >= 32760) > .005)
+            levels.append(float(np.sqrt(np.mean(samples*samples))))
+            block = int(np.abs(samples).max())
             if block > peak_seen[0]:
                 peak_seen[0] = block
             if on_level is not None:
@@ -610,7 +754,7 @@ def measure_input(name: str, seconds: float = 3.0, on_level=None) -> dict:
                 except Exception:
                     pass
 
-        stream = sd.RawInputStream(samplerate=rate, channels=input_channels(idx), dtype="int16",
+        stream = sd.RawInputStream(samplerate=rate, channels=channels, dtype="int16",
                                    blocksize=int(rate / 20), device=idx,
                                    callback=_cb)
         with stream:
@@ -618,18 +762,23 @@ def measure_input(name: str, seconds: float = 3.0, on_level=None) -> dict:
         peak = peak_seen[0]
     except Exception as e:
         return {"ok": False, "peak": 0, "level": 0.0,
-                "verdict": f"This microphone could not be opened: {e}"}
+                "verdict": f"Microfono non disponibile. {e}"}
 
+    strong = sum(level >= 140 for level in levels)
+    ok = False
     if peak < _SILENT_PEAK:
-        verdict = ("Nothing arrived. The microphone is muted, its level is at "
-                   "zero, or this is not the device you are speaking into.")
-    elif peak < _QUIET_PEAK:
-        verdict = ("Very quiet. Speech recognition will struggle — raise the "
-                   "input level in the system sound settings.")
+        verdict = "Nessun segnale. Controlla il tasto muto e l’ingresso selezionato."
+    elif clipping >= 2:
+        verdict = "Suono distorto. Abbassa il livello del microfono in Windows."
+    elif peak < _QUIET_PEAK or strong < 4:
+        verdict = "Segnale debole o troppo breve. Avvicinati e leggi una frase intera."
+    elif np.percentile(levels, 20) > 250 and np.percentile(levels, 90) < 2 * np.percentile(levels, 20):
+        verdict = "Rumore continuo. Riduci il rumore di fondo e riprova."
     else:
-        verdict = "Working. Your voice is coming through clearly."
+        ok = True
+        verdict = "Livello adatto alla conversazione."
 
-    return {"ok": peak >= _QUIET_PEAK, "peak": peak,
+    return {"ok": ok, "peak": peak,
             "level": min(1.0, peak / 12000.0), "verdict": verdict}
 
 
@@ -646,7 +795,7 @@ def play_tone(name: str, seconds: float = 0.6) -> dict:
         import numpy as np
         import sounddevice as sd
 
-        rate = _RATES.get("output", 24000)
+        rate, _ = next(stream_options(idx, "output", _RATES["output"]))
         t = np.linspace(0, seconds, int(rate * seconds), endpoint=False)
         # 660 Hz, well inside every speaker's range and unmistakable against
         # room noise. Quiet enough not to startle somebody wearing headphones.

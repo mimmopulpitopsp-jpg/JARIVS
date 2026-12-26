@@ -89,7 +89,7 @@ def _default_where() -> str:
 _YT_VIDEO = re.compile(
     r"^https?://(?:(?:www|m|music)\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/)"
     r"|youtu\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])", re.I)
-_FIND_SECONDS = 6.0
+_FIND_SECONDS = 3.5
 
 
 def _find_youtube_video(description: str) -> str:
@@ -101,11 +101,18 @@ def _find_youtube_video(description: str) -> str:
     the video's id is taken from it and the address is rebuilt, so nothing but
     a YouTube watch page is ever opened from a search result."""
     try:
+        from actions.youtube_video import _scrape_first_video_url
+        direct = _scrape_first_video_url(description)
+        if direct:
+            return direct
         from actions.web_search import _run_bounded, search_results
     except Exception:
         return ""
-    rows = _run_bounded(lambda: search_results(f"{description} site:youtube.com", max_results=6),
-                        timeout=_FIND_SECONDS, label="video search") or []
+    try:
+        rows = _run_bounded(lambda: search_results(f"{description} site:youtube.com", max_results=6),
+                            timeout=_FIND_SECONDS, label="video search") or []
+    except Exception:
+        return ""
     for row in rows:
         m = _YT_VIDEO.match(str((row or {}).get("url") or ""))
         if m:
@@ -113,21 +120,78 @@ def _find_youtube_video(description: str) -> str:
     return ""
 
 
+async def _watch_page(page, url, video_id):
+    """Only confirm playback when the requested, non-ad video advances."""
+    try:
+        await page.goto(url, wait_until="domcontentloaded", timeout=7000)
+        if not _YT_VIDEO.match(page.url):
+            return "status=blocked YouTube richiede un passaggio nel browser."
+        check = """id => {
+            const player = document.querySelector('#movie_player');
+            const v = player?.querySelector('video');
+            if (!v || player.classList.contains('ad-showing') ||
+                player.getVideoData?.()?.video_id !== id) return false;
+            return {time:v.currentTime, paused:v.paused};
+        }"""
+        handle = await page.wait_for_function(check, arg=video_id, timeout=4500)
+        state = await handle.json_value()
+        if state["paused"]:
+            await page.evaluate("""id => {
+                const p = document.querySelector('#movie_player');
+                if (p?.getVideoData?.()?.video_id === id && !p.classList.contains('ad-showing'))
+                    p.querySelector('video')?.play().catch(() => {});
+            }""", video_id)
+        await page.wait_for_function(
+            "([id, t]) => { const s = (" + check + ")(id); return s && !s.paused && s.time > t+.1; }",
+            arg=[video_id, state["time"]], timeout=2500)
+        return "status=playing where=browser verified=true"
+    except Exception:
+        return "status=unverified Riproduzione non confermata. Controlla la scheda YouTube."
+
+
+async def _watch_tab(session, url, video_id):
+    page = await session._context.new_page()
+    session._page = page
+    return await _watch_page(page, url, video_id)
+
+
+def _normalize_youtube_link(source: str) -> str:
+    if re.match(r"^(?:(?:www|music|m)\.)?(?:youtube\.com|youtu\.be)/", source, re.I):
+        return "https://" + source
+    return source
+
+
 def _open_youtube_in_browser(source: str) -> str:
     import webbrowser
     from urllib.parse import quote_plus
+    source = _normalize_youtube_link(source)
     url = source if _is_url(source) else _find_youtube_video(source)
-    kind = "video" if url else "search"
-    url = url or "https://www.youtube.com/results?search_query=" + quote_plus(source)
+    match = _YT_VIDEO.match(url or "")
+    if url and not match:
+        return outcome.failed("video_player", "Serve un link a un video YouTube.")
+    if match:
+        try:
+            from actions.browser_control import _registry
+            session = _registry.get() if _registry.has() else None
+        except Exception:
+            session = None
+        if session and session._context is not None:
+            try:
+                return session.run(_watch_tab(session, url, match.group(1)), timeout=18)
+            except TimeoutError:
+                return "status=unverified Apertura ancora in corso."
+            except Exception:
+                pass  # No tab available. Use the system browser.
+    else:
+        url = "https://www.youtube.com/results?search_query=" + quote_plus(source)
     try:
-        webbrowser.open(url, new=2)
-    except Exception as e:                                   # noqa: BLE001
-        return outcome.failed("video_player", f"the browser could not be opened: {e}")
-    if kind == "video":
-        return ("status=opened where=browser kind=video - say in one short sentence that "
-                "it is playing in the browser (YouTube plays in its own player there)")
-    return ("status=opened where=browser kind=search - no single video was found, so "
-            "YouTube's search for it is open in the browser: say so in one short sentence")
+        if not webbrowser.open(url, new=2):
+            return outcome.failed("video_player", "Il browser non ha aperto il link.")
+    except Exception as exc:
+        return outcome.failed("video_player", str(exc))
+    if match:
+        return "status=opened where=browser kind=video verified=false Link aperto, riproduzione non verificata."
+    return "status=opened where=browser kind=search Solo risultati di ricerca, scegli il video."
 
 
 def _is_url(text: str) -> bool:
@@ -329,7 +393,14 @@ def video_player(parameters: dict = None, response=None, player=None,
                  or params.get("url") or params.get("file")
                  or params.get("query") or "").strip()
 
+    if action == "play" and params.get("source_type") not in ("file", "local", "computer", "disk"):
+        source = _normalize_youtube_link(source)
+
     if player is None:
+        if (action == "play" and source and params.get("where") == "browser"
+                and params.get("source_type") not in ("file", "local", "computer", "disk")
+                and not _local_path(source) and not _looks_like_file(source)):
+            return _open_youtube_in_browser(source)
         return "There is no display to play a video on."
 
     # ---- stop -------------------------------------------------------------
@@ -543,8 +614,8 @@ TOOL = {
         "'browser' when the user wants it in YouTube / their browser / Chrome, "
         "'display' when they want it on the assistant's own display, and leave "
         "it out when they did not say (their setting decides). "
-        "When it answers 'status=opened where=browser', the video was opened "
-        "in the web browser, playing: say so in one short sentence. "
+        "Only status=playing confirms playback. For status=opened report only "
+        "what opened (video link or search results). "
         "If it fails, report why; never open a browser instead unless the user "
         "asks for that."
     ),

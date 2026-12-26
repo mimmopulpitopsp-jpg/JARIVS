@@ -1,19 +1,13 @@
+"""Local remote control over HTTPS. The PC issues single-use pairing codes.
+The phone and the extended console share the same session and audio bridge.
 """
-dashboard/server.py — JARVIS Local HTTP Dashboard
-
-HTTPS on port 8000 with a self-signed certificate generated on first run, plus
-a second layer inside it: commands are encrypted with AES-256-GCM under a key
-derived from the pairing code with PBKDF2. Both layers are required — the
-server refuses to start without TLS rather than quietly serving in clear.
-
-Install deps:  pip install fastapi "uvicorn[standard]" cryptography
-"""
-
 import asyncio
+from dashboard.phones import Phones, digest
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import math
+import mimetypes
 import platform
 import re
 import secrets
@@ -43,18 +37,8 @@ except Exception:
 
 BASE_DIR    = Path(__file__).resolve().parent.parent
 STATIC_DIR  = Path(__file__).parent / "static"
-# The port people TYPE, and the port the app actually runs on.
-#
-# They are not the same, and that is the fix for the most confusing failure
-# this dashboard had. A bare `192.168.1.108:8000` typed into a phone browser is
-# tried over HTTP; against a TLS listener that means the connection is accepted,
-# found to carry no handshake, and closed — which Chrome reports as "refused to
-# connect". The server is running perfectly and the user is told it is off.
-#
-# So the port people reach for answers in the protocol they reach for it with,
-# and sends them one hop to the secure one. The QR code carries the secure URL
-# directly, so it never takes the hop.
-PORT        = 8000      # HTTP, redirects to SECURE_PORT
+# Local mobile and console clients share one TLS origin.
+PORT = 8000  # legacy network diagnostics
 SECURE_PORT = 8001      # HTTPS, the dashboard itself
 _PHONE_AUDIO_FLUSH = object()
 MAX_UPLOAD_MB = 500
@@ -135,7 +119,8 @@ def _capture_remote_screen(capture=None, max_size=(1600, 1200),
             import cv2
             import numpy as np
 
-            frame = np.frombuffer(shot.bgra, dtype=np.uint8).reshape(
+            # MSS exposes its original BGRA buffer. Avoid a full desktop copy.
+            frame = np.frombuffer(shot.raw, dtype=np.uint8).reshape(
                 (shot.height, shot.width, 4)
             )
             scale = min(max_size[0] / shot.width, max_size[1] / shot.height, 1.0)
@@ -166,6 +151,35 @@ def _capture_remote_screen(capture=None, max_size=(1600, 1200),
         return encode(current_capture)
 
 
+_REMOTE_KEYS = frozenset(("esc", "tab", "enter", "backspace", "space", "left", "right",
+                          "up", "down", "pageup", "pagedown", "home", "end"))
+
+
+def _remote_key(key):
+    import pyautogui
+    pyautogui.press(key, _pause=False)
+
+
+def _pointer_args(body):
+    """Apply the same coordinate limits to HTTP and streaming input."""
+    if not isinstance(body, dict):
+        raise ValueError("Expected a JSON object.")
+    action = body.get("action")
+    if action in ("left", "right"):
+        return action, None, None
+    if action == "move_relative":
+        x, y = body.get("dx"), body.get("dy")
+        low, high = -2, 2
+    elif action in ("move", "tap"):
+        x, y = body.get("x"), body.get("y")
+        low, high = 0, 1
+    else:
+        raise ValueError("Unsupported pointer action.")
+    if not all(type(v) in (float, int) and low <= v <= high for v in (x, y)):
+        raise ValueError(f"Pointer coordinates must be numbers between {low} and {high}.")
+    return action, x, y
+
+
 def _remote_pointer(action: str, x: float | None = None,
                     y: float | None = None) -> None:
     """Move or click the local desktop pointer; callers validate the session."""
@@ -184,8 +198,16 @@ def _remote_pointer(action: str, x: float | None = None,
         else:
             if abs(x) > 2.0 or abs(y) > 2.0:
                 raise ValueError("Relative pointer movement must be within two screens.")
-            import pyautogui
-            current_x, current_y = pyautogui.position()
+            if platform.system() == "Windows":
+                import ctypes
+                from ctypes.wintypes import POINT
+                point = POINT()
+                if not ctypes.windll.user32.GetCursorPos(ctypes.byref(point)):
+                    raise OSError("Windows could not read the pointer.")
+                current_x, current_y = point.x, point.y
+            else:
+                import pyautogui
+                current_x, current_y = pyautogui.position()
             px = round(current_x + x * bounds["width"])
             py = round(current_y + y * bounds["height"])
             px = min(bounds["left"] + bounds["width"] - 1, max(bounds["left"], px))
@@ -196,13 +218,13 @@ def _remote_pointer(action: str, x: float | None = None,
                 raise OSError("Windows could not move the pointer.")
         else:
             import pyautogui
-            pyautogui.moveTo(px, py, duration=0)
+            pyautogui.moveTo(px, py, duration=0, _pause=False)
         return
 
     if action not in ("left", "right"):
         raise ValueError("Unsupported pointer action.")
     import pyautogui
-    pyautogui.click(button=action)
+    pyautogui.click(button=action, _pause=False)
 
 
 def _remote_volume_get() -> tuple[int, bool | None]:
@@ -749,6 +771,20 @@ def _ensure_network_access(*ports: int) -> None:
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
+def _wake_profile(ip):
+    """Use the interface on the active LAN. Keep its addresses off the cloud."""
+    import ipaddress
+    import psutil
+    for addresses in psutil.net_if_addrs().values():
+        ipv4 = next((a for a in addresses if a.family == socket.AF_INET and a.address == ip), None)
+        mac = next((a.address for a in addresses if a.family == psutil.AF_LINK), "")
+        if ipv4 and ipv4.netmask and re.fullmatch(r"(?:[a-fA-F0-9]{2}[:-]){5}[a-fA-F0-9]{2}", mac):
+            network = ipaddress.ip_interface(ip + "/" + ipv4.netmask).network
+            return dict(name="Jarvis", mac=mac.upper().replace("-", ":"),
+                        ip=ip, broadcast=str(network.broadcast_address), port=9)
+    raise ValueError("Scheda di rete non disponibile")
+
+
 def _local_ip() -> str:
     """Return the best LAN-facing IPv4 address, no internet required."""
     # Method 1: route trick (fast, works when internet is available)
@@ -759,7 +795,7 @@ def _local_ip() -> str:
             s.connect((probe, 80))
             ip = s.getsockname()[0]
             s.close()
-            if not ip.startswith("127."):
+            if not ip.startswith(("127.", "169.254.")):
                 return ip
         except Exception:
             pass
@@ -767,7 +803,7 @@ def _local_ip() -> str:
     # Method 2: hostname resolution (works offline on most systems)
     try:
         ip = socket.gethostbyname(socket.gethostname())
-        if not ip.startswith("127."):
+        if not ip.startswith(("127.", "169.254.")):
             return ip
     except Exception:
         pass
@@ -784,24 +820,15 @@ def _local_ip() -> str:
     return "127.0.0.1"
 
 
+def local_name():
+    return socket.gethostname().split(".")[0].lower() + ".local"
+
+
 def _ensure_certs() -> bool:
-    """
-    Make sure config/certs holds a TLS key pair, generating a self-signed one the
-    first time the dashboard runs.
-
-    The pair is deliberately NOT shipped in the repository. A private key that
-    every user downloads is the same as having no private key at all: anyone can
-    present a certificate that matches it. Generating locally gives each install
-    its own key, costs about a second, and happens exactly once.
-
-    Returns True when a usable pair exists afterwards; False leaves the caller on
-    plain HTTP, which still works — the QR code simply encodes http:// instead.
-    """
+    """Prepare HTTPS before binding. Preserve user-supplied certificates."""
     certs = BASE_DIR / "config" / "certs"
     key_p = certs / "jarvis.key"
     crt_p = certs / "jarvis.crt"
-    if key_p.exists() and crt_p.exists():
-        return True
 
     try:
         import datetime
@@ -811,13 +838,13 @@ def _ensure_certs() -> bool:
         from cryptography.hazmat.primitives.asymmetric import rsa
         from cryptography.x509.oid import NameOID
     except ImportError:
-        print("[Dashboard] cryptography not installed — serving over plain HTTP.")
+        print("[Dashboard] cryptography not installed — HTTPS unavailable.")
         print("[Dashboard] For HTTPS run:  pip install cryptography")
         return False
 
     try:
         certs.mkdir(parents=True, exist_ok=True)
-        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        key = None
 
         who = x509.Name([
             x509.NameAttribute(NameOID.COMMON_NAME, "JARVIS Dashboard"),
@@ -826,7 +853,7 @@ def _ensure_certs() -> bool:
 
         # The SAN has to cover every address the phone might use: the LAN IP the
         # QR code encodes, plus localhost when testing on the machine itself.
-        alt = [x509.DNSName("localhost"),
+        alt = [x509.DNSName("localhost"), x509.DNSName(local_name()),
                x509.IPAddress(ipaddress.IPv4Address("127.0.0.1"))]
         try:
             lan = _local_ip()
@@ -838,6 +865,16 @@ def _ensure_certs() -> bool:
         # Timezone-aware UTC: datetime.utcnow() is deprecated from Python 3.12 on,
         # and the builder normalises aware values to UTC itself.
         now = datetime.datetime.now(datetime.timezone.utc)
+        if key_p.exists() and crt_p.exists():
+            current = x509.load_pem_x509_certificate(crt_p.read_bytes())
+            if current.subject != who or current.issuer != who:
+                return True  # User-provided certificate
+            names = current.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            if all(item in names for item in alt) and current.not_valid_after_utc > now + datetime.timedelta(days=1):
+                return True
+            key = serialization.load_pem_private_key(key_p.read_bytes(), password=None)
+        if key is None:
+            key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         cert = (
             x509.CertificateBuilder()
             .subject_name(who)
@@ -845,17 +882,18 @@ def _ensure_certs() -> bool:
             .public_key(key.public_key())
             .serial_number(x509.random_serial_number())
             .not_valid_before(now - datetime.timedelta(days=1))
-            .not_valid_after(now + datetime.timedelta(days=3650))
+            .not_valid_after(now + datetime.timedelta(days=365))
             .add_extension(x509.SubjectAlternativeName(alt), critical=False)
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
             .sign(key, hashes.SHA256())
         )
 
-        key_p.write_bytes(key.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.TraditionalOpenSSL,
-            encryption_algorithm=serialization.NoEncryption(),
-        ))
+        if not key_p.exists() or not crt_p.exists():
+            key_p.write_bytes(key.private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.TraditionalOpenSSL,
+                encryption_algorithm=serialization.NoEncryption(),
+            ))
         crt_p.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
         try:
@@ -867,7 +905,7 @@ def _ensure_certs() -> bool:
         print(f"[Dashboard] Generated a self-signed certificate for this machine: {certs}")
         return True
     except Exception as e:
-        print(f"[Dashboard] Certificate generation failed ({e}) — serving over plain HTTP.")
+        print(f"[Dashboard] Certificate generation failed ({e}) — HTTPS unavailable.")
         return False
 
 
@@ -928,13 +966,20 @@ class _Throttle:
 class DashboardServer:
 
     def __init__(self):
-        self._ip                          = _local_ip()
+        self.phones = None
+        self._generation = 0
+        self._ip = _local_ip()
+        self._server = None
+        self._interrupt_callback = None
+        self._mobile_html = _read("mobile.html")
         # token -> issued-at. A set had no way to expire anything; this does,
         # and `_auth` sweeps as it reads so nothing has to run a timer.
         self._tokens: dict[str, float]    = {}
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
         self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
-        self._clients: set[WebSocket]     = set()
+        self._clients: set[WebSocket] = set()
+        self._chat_tokens = {}
+        self._active_websockets: set[WebSocket] = set()
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
@@ -943,9 +988,10 @@ class DashboardServer:
         self._pending_keys: dict[str, float] = {}
         self._throttle                    = _Throttle()
         self._device_sessions: dict[str, dict] = {}  # device_token → {session_key}
-        self._phone_audio_queue: asyncio.Queue    = asyncio.Queue(maxsize=200)
+        self._phone_audio_queue: asyncio.Queue    = asyncio.Queue(maxsize=24)
         self._phone_audio_out_queue: asyncio.Queue = asyncio.Queue(maxsize=10)
         self._phone_audio_websocket: WebSocket | None = None
+        self.room_writer = None
         self._phone_audio_active = False
         self._screen_stream_active = False
         self._remote_action_lock = threading.Lock()
@@ -954,15 +1000,48 @@ class DashboardServer:
         # Set by serve() when the port could not be taken, so the UI can say
         # why the QR code leads nowhere instead of showing it regardless.
         self._bind_error: str = ""
-        self._login_html                  = _read("login.html")
         self._app_html                    = _read("app.html")
+        self._plugin_registry             = None
+        self._ha_manager                  = None
+        self._event_loop                  = None
+        self._ha_listener_attached        = False
         self.app                          = self._build_app()
+
+    def set_plugin_registry(self, registry) -> None:
+        self._plugin_registry = registry
+
+    def _on_ha_event(self, payload: dict) -> None:
+        loop = self._event_loop
+        if loop is None or loop.is_closed() or not self._clients:
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(self.broadcast(payload), loop)
+        except Exception:
+            pass
+
+    def set_ha_manager(self, manager) -> None:
+        if self._ha_manager is not None and self._ha_listener_attached:
+            try:
+                self._ha_manager.remove_listener(self._on_ha_event)
+            except Exception:
+                pass
+            self._ha_listener_attached = False
+        self._ha_manager = manager
+        if manager is not None and hasattr(manager, "add_listener"):
+            manager.add_listener(self._on_ha_event)
+            self._ha_listener_attached = True
+
+    def _get_ha(self):
+        if self._ha_manager is None:
+            from plugins._ha_core import get_manager
+            self.set_ha_manager(get_manager())
+        return self._ha_manager
 
     # ── one-time key management ───────────────────────────────────────────
 
     def new_key(self, expiry_secs: int = 600) -> str:
         now = time.time()
-        self._pending_keys = {k: v for k, v in self._pending_keys.items() if v > now}
+        self._pending_keys.clear()  # only the most recent on-screen QR is valid
         key = ''.join(secrets.choice(_KEY_CHARS) for _ in range(8))
         self._pending_keys[key] = now + expiry_secs
         return key
@@ -971,60 +1050,28 @@ class DashboardServer:
         path = self._latest_upload_path
         return str(path) if path is not None and path.is_file() else None
 
-    @staticmethod
-    def _ssl_enabled() -> bool:
-        """Is HTTPS switched on? Off unless the user asked for it.
-
-        WHY THE DEFAULT IS PLAIN HTTP, AFTER A RELEASE THAT MADE TLS MANDATORY
-            The certificate has to be self-signed — there is no certificate
-            authority on earth that will vouch for 192.168.1.108 — and a phone
-            treats a self-signed certificate as an attack. Chrome shows a
-            full-page interstitial; a QR scanner that opens links in its own
-            in-app browser often shows nothing at all and offers no way to
-            proceed, because those views deliberately have no "Advanced" button.
-
-            So the practical result of requiring TLS was a dashboard nobody
-            could reach, which is not a more secure product than one they can.
-            The pairing key, the rate limit, the token expiry and the
-            revoke-all-devices fix are all unaffected and all still apply.
-
-            What IS lost over plain HTTP is the AES-GCM layer, because
-            `crypto.subtle` does not exist outside a secure context. The page
-            says so on its own badge rather than pretending, and commands then
-            travel the local network in clear — which is what this dashboard
-            did for every release before this one.
-
-            Turn it on with "dashboard_https": true in config/api_keys.json if
-            the network is one where that matters; the certificate is generated
-            automatically and you will have to accept it once per device.
-        """
-        try:
-            import json as _json
-            with open(BASE_DIR / "config" / "api_keys.json", "r",
-                      encoding="utf-8") as f:
-                if not _json.load(f).get("dashboard_https"):
-                    return False
-        except Exception:
-            return False
-        certs = BASE_DIR / "config" / "certs"
-        return (certs / "jarvis.key").exists() and (certs / "jarvis.crt").exists()
-
     def get_url(self) -> str:
-        """The full URL the QR code carries — always with its scheme, so a
-        scanner never has to guess."""
-        if self._ssl_enabled():
-            return f"https://{self._ip}:{SECURE_PORT}"
-        return f"http://{self._ip}:{PORT}"
+        return f"https://{self._ip}:{SECURE_PORT}"
 
     def get_manual_url(self) -> str:
-        """What to type into a phone browser by hand.
+        return f"https://{local_name()}:{SECURE_PORT}"
 
-        Points at the redirect port when TLS is on, because a bare `ip:port`
-        typed into a browser is tried over HTTP — and HTTP against the TLS port
-        looks exactly like the server being switched off. The redirector speaks
-        HTTP, so it answers, and sends the browser on to the secure page.
-        """
-        return f"{self._ip}:{PORT}"
+    def remote_info(self):
+        """Read-only snapshot for the desktop. No event-loop job or credential needed."""
+        if self._bind_error:
+            return self._bind_error
+        if not self._server or not self._server.started:
+            return None
+        url = self.get_url()
+        return (url, "", url, self.get_manual_url(), "", self.has_connected_clients())
+
+    def pairing(self):
+        if self._bind_error or not self._server or not self._server.started:
+            raise RuntimeError(self._bind_error or "Avvio del server HTTPS in corso")
+        key = self.new_key()
+        url = self.get_url()
+        return (url, key, f"{url}/#pair={key}", self.get_manual_url(), "",
+                self.has_connected_clients())
 
     def _aes_key(self, session_key: str) -> bytes:
         if session_key not in self._aes_cache:
@@ -1051,15 +1098,78 @@ class DashboardServer:
     def set_connect_callback(self, fn) -> None:
         self._connect_callback = fn
 
+    def trust_store(self):
+        self.phones = Phones(BASE_DIR)
+        self._device_sessions = self.phones.load()
+
+    def has_connected_clients(self) -> bool:
+        from dashboard import room
+        return bool(self._clients or self._device_sessions or (self.phones and room.paired()))
+
+    async def disconnect_clients(self) -> int:
+        self._tokens.clear()
+        self._token_keys.clear()
+        self._aes_cache.clear()
+        self._pending_keys.clear()
+        self._device_sessions.clear()
+        self._generation += 1
+        if self.phones:
+            self.phones.forget()
+            from dashboard import room
+            room.revoke()
+        if self.room_writer is not None:
+            self.room_writer.close()
+            self.room_writer = None
+        self._phone_audio_active = False
+        self._phone_audio_websocket = None
+        self._clients.clear()
+        self._chat_tokens.clear()
+        self._history.clear()
+
+        for queue in (
+            self._command_queue,
+            self._phone_audio_queue,
+            self._phone_audio_out_queue,
+        ):
+            while not queue.empty():
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+
+        clients = tuple(self._active_websockets)
+        self._active_websockets.clear()
+
+        async def close_client(websocket: WebSocket) -> None:
+            try:
+                await websocket.close(code=4001, reason="Disconnected by PC owner")
+            except (RuntimeError, WebSocketDisconnect):
+                pass
+
+        results = await asyncio.gather(
+            *(close_client(websocket) for websocket in clients),
+            return_exceptions=True,
+        )
+        failure = next((result for result in results if isinstance(result, Exception)), None)
+        if failure is not None:
+            raise RuntimeError(f"Could not close a remote connection: {failure}") from failure
+        return len(clients)
+
     # ── broadcast ────────────────────────────────────────────────────────
 
     async def broadcast(self, msg: dict) -> None:
-        self._history.append(msg)
+        if msg.get("type")!="agenda_due":
+            self._history.append(msg)
         if len(self._history) > 300:
             self._history = self._history[-300:]
         dead: set[WebSocket] = set()
         for ws in list(self._clients):
             try:
+                issued = self._tokens.get(self._chat_tokens.get(ws))
+                if issued is None or time.time()-issued > _TOKEN_TTL_SECONDS:
+                    dead.add(ws)
+                    await ws.close(code=4001)
+                    continue
                 await ws.send_json(msg)
             except Exception:
                 dead.add(ws)
@@ -1067,7 +1177,7 @@ class DashboardServer:
 
     def queue_phone_audio(self, data: bytes) -> None:
         """Queue one assistant PCM chunk for the explicitly connected phone mic."""
-        if self._phone_audio_websocket is None:
+        if self._phone_audio_websocket is None and self.room_writer is None:
             return
         if self._phone_audio_out_queue.full():
             try:
@@ -1081,7 +1191,7 @@ class DashboardServer:
 
     def flush_phone_audio(self) -> None:
         """Discard queued assistant audio and tell the phone to stop playback."""
-        if self._phone_audio_websocket is None:
+        if self._phone_audio_websocket is None and self.room_writer is None:
             return
         while not self._phone_audio_out_queue.empty():
             try:
@@ -1119,20 +1229,188 @@ class DashboardServer:
 
         @app.get("/login", response_class=HTMLResponse)
         async def login_page():
-            return HTMLResponse(self._login_html)
+            return HTMLResponse(self._mobile_html)
+
+        @app.get("/remote-tools", response_class=HTMLResponse)
+        async def remote_tools():
+            from core.phone_agenda import ORIGIN
+            return HTMLResponse(self._mobile_html, headers={
+                "Content-Security-Policy": f"frame-ancestors {ORIGIN}",
+                "Cache-Control":"no-store", "Referrer-Policy":"no-referrer"})
 
         @app.get("/", response_class=HTMLResponse)
+        async def mobile():
+            return HTMLResponse(self._mobile_html, headers={
+                "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                "X-Frame-Options": "DENY", "Permissions-Policy": "microphone=(self)"})
+
+        @app.get("/manifest.webmanifest")
+        async def manifest():
+            return JSONResponse({"name":"JARVIS Remote", "short_name":"JARVIS",
+                                 "start_url":"/", "display":"standalone", "theme_color":"#040d24",
+                                 "background_color":"#040d24",
+                                 "icons":[{"src":"/icon.png","sizes":"512x512","type":"image/png"}]},
+                                media_type="application/manifest+json")
+
+        @app.get("/icon.png")
+        async def icon():
+            return FileResponse(STATIC_DIR / "icon.png")
+
+        @app.post("/api/interrupt")
+        async def interrupt(req: Request):
+            if not _auth(req):
+                return JSONResponse({"ok": False}, status_code=401)
+            if not self._interrupt_callback:
+                return JSONResponse({"ok": False}, status_code=503)
+            self._interrupt_callback()
+            return {"ok": True}
+
+        @app.get("/console", response_class=HTMLResponse)
         async def index():
             # Auth is handled client-side via sessionStorage bearer token.
             # Server-side header auth can't work here because browser navigations
             # don't send custom headers (location.href doesn't carry Authorization).
             html = (self._app_html
                     .replace("__IP__", self._ip)
-                    .replace("__PORT__", str(PORT)))
-            return HTMLResponse(html)
+                    .replace("__PORT__", str(SECURE_PORT)))
+            from core.phone_agenda import ORIGIN
+            return HTMLResponse(html, headers={
+                "Content-Security-Policy": f"frame-ancestors 'self' {ORIGIN}",
+                "Cache-Control":"no-store"})
+
+        def grant(*, remember=True):
+            tok,dev,key = (secrets.token_urlsafe(32) for _ in range(3))
+            if remember:
+                if self.phones:
+                    self.phones.remember(digest(dev),key)
+                self._pending_keys.clear()
+                self._device_sessions[digest(dev)] = {"session_key":key}
+            self._tokens[tok] = time.time()
+            self._token_keys[tok] = key
+            if self._connect_callback:
+                self._connect_callback()
+            return JSONResponse({"ok":True,"token":tok,"device":dev if remember else None,"key":key},
+                                headers={"Cache-Control":"no-store"})
+
+        @app.post("/dashboard-login")
+        async def dashboard_login(req: Request):
+            from core import phone_agenda, inputlock
+            if inputlock.held():
+                return JSONResponse({}, 423)
+            if req.headers.get("content-type") != "application/json":
+                return JSONResponse({}, 400)
+            who = _who(req)
+            if self._throttle.blocked_for(who) > 0:
+                return JSONResponse({}, 429)
+            try:
+                ticket = (await req.json()).get("ticket")
+            except (ValueError, AttributeError):
+                return JSONResponse({}, 400)
+            if not isinstance(ticket, str) or len(ticket)!=36 or any(c not in "abcdef0123456789-" for c in ticket):
+                return JSONResponse({}, 400)
+            generation = self._generation
+            try:
+                result = await asyncio.to_thread(phone_agenda.request,"pc-redeem",{"ticket":ticket})
+            except Exception:
+                result = {}
+            if not result.get("ok") or self._generation!=generation or inputlock.held():
+                self._throttle.record_failure(who)
+                return JSONResponse({}, 401)
+            self._throttle.clear(who)
+            return grant(remember=False)
+
+        @app.get("/scene.js")
+        async def scene_script():
+            return FileResponse(STATIC_DIR/"scene.js", media_type="application/javascript")
+
+        @app.get("/shelf.js")
+        async def shelf_script():
+            return FileResponse(STATIC_DIR/"shelf.js", media_type="application/javascript")
+
+        @app.get("/shelf.css")
+        async def shelf_style():
+            return FileResponse(STATIC_DIR/"shelf.css", media_type="text/css")
+
+        @app.post("/api/shelf/{operation}")
+        async def shelf(req: Request, operation: str):
+            from core import inputlock, notch
+            if not _auth(req):
+                return JSONResponse({},401)
+            if inputlock.held():
+                return JSONResponse({},423)
+            try:
+                if operation=="list":
+                    return {"items":await asyncio.to_thread(notch.items)}
+                if operation=="put":
+                    if not _UPLOAD_OK:
+                        return JSONResponse({},503)
+                    if not 0 < int(req.headers.get("content-length",0)) <= notch.MAX_SIZE+65536:
+                        return JSONResponse({},413)
+                    async with req.form(max_files=1, max_fields=1) as form:
+                        file = form["file"]
+                        content = await file.read(notch.MAX_SIZE+1)
+                        if len(content)>notch.MAX_SIZE:
+                            return JSONResponse({},413)
+                        if inputlock.held() or not _auth(req):
+                            return JSONResponse({},423)
+                        return await asyncio.to_thread(notch.put,file.filename,content)
+                key = (await req.json())["id"]
+                if operation=="read":
+                    payload = await asyncio.to_thread(notch.read,key)
+                    return Response(payload, media_type="application/octet-stream",
+                                    headers={"Content-Disposition":"attachment","Cache-Control":"no-store",
+                                             "X-Content-Type-Options":"nosniff"})
+                if operation=="delete":
+                    await asyncio.to_thread(notch.delete,key)
+                    return {"ok":True}
+                return JSONResponse({},404)
+            except FileNotFoundError:
+                return JSONResponse({},404)
+            except (TypeError,KeyError,AttributeError,ValueError):
+                return JSONResponse({"error":"File non valido o notch pieno."},400)
+
+        @app.get("/sw.js")
+        async def service_worker():
+            return FileResponse(STATIC_DIR/"sw.js",media_type="application/javascript",
+                                headers={"Cache-Control":"no-cache"})
+
+        @app.post("/api/push")
+        async def push(req: Request):
+            if not _auth(req) or not self.phones:
+                return JSONResponse({},401)
+            key=self._token_keys[req.headers["authorization"].removeprefix("Bearer ").strip()]
+            body=await req.json()
+            try:
+                if "subscription" in body:
+                    sub=body["subscription"]
+                    self.phones.subscribe(key,sub)
+                    if sub:
+                        self.phones.enqueue(secrets.token_hex(8),"Jarvis","Notifiche attivate sul telefono.",key)
+                return {"key":self.phones.public_key()}
+            except (TypeError,KeyError,ValueError,AttributeError):
+                return JSONResponse({},400)
+
+        @app.post("/api/agenda")
+        async def agenda(req: Request):
+            from core import alerts, inputlock
+            if not _auth(req) or inputlock.held():
+                return JSONResponse({},403)
+            body=await req.json()
+            try:
+                if "cancel" in body:
+                    await asyncio.to_thread(alerts.cancel,int(body["cancel"]))
+                elif "kind" in body:
+                    await asyncio.to_thread(alerts.create,body)
+                rows=await asyncio.to_thread(alerts.agenda_rows)
+                return {"items":rows, "sync":await asyncio.to_thread(alerts.phone_status)}
+            except (ValueError,TypeError,OverflowError):
+                return JSONResponse({},400)
 
         @app.post("/login")
         async def login(req: Request):
+            from core import inputlock
+            if inputlock.held():
+                return JSONResponse({},423)
             who  = _who(req)
             wait = self._throttle.blocked_for(who)
             if wait > 0:
@@ -1151,67 +1429,10 @@ class DashboardServer:
             if entered in self._pending_keys and self._pending_keys[entered] > now:
                 self._throttle.clear(who)
                 del self._pending_keys[entered]          # one-time use
-                tok = secrets.token_urlsafe(32)
-                self._tokens[tok] = time.time()
-                self._token_keys[tok] = entered
-                self._aes_key(entered)                   # pre-derive & cache
-                if self._connect_callback:
-                    self._connect_callback()
-                asyncio.create_task(self.broadcast(
-                    {"type": "sys", "text": "Remote connection established."}
-                ))
-                # Bearer token in response body — no cookies needed (works on any browser/HTTP)
-                return JSONResponse({"ok": True, "token": tok})
+                return grant()
             self._throttle.record_failure(who)
             return JSONResponse({"ok": False, "error": "Invalid or expired key"},
                                 status_code=401)
-
-        @app.get("/auto-login")
-        async def auto_login(key: str = ""):
-            """QR code target — validates one-time key, creates session, redirects phone."""
-            now = time.time()
-            if not key or key not in self._pending_keys or self._pending_keys[key] <= now:
-                return HTMLResponse("""<!DOCTYPE html>
-<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width">
-<style>
-  body{background:#07090f;color:#dde3ed;font-family:sans-serif;
-       display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center}
-  h2{color:#f87171;margin-bottom:12px}p{color:#5e6a7e;font-size:14px}
-</style></head>
-<body><div><h2>Link Expired</h2>
-<p>Press <strong style="color:#dde3ed">Remote Control</strong> in JARVIS to get a new QR code.</p>
-</div></body></html>""")
-
-            del self._pending_keys[key]
-            tok     = secrets.token_urlsafe(32)
-            dev_tok = secrets.token_urlsafe(32)
-            self._tokens[tok] = time.time()
-            self._token_keys[tok] = key
-            self._aes_key(key)
-            self._device_sessions[dev_tok] = {"session_key": key}
-
-            if self._connect_callback:
-                self._connect_callback()
-            asyncio.create_task(self.broadcast(
-                {"type": "sys", "text": "Remote connection established via QR code."}
-            ))
-
-            return HTMLResponse(f"""<!DOCTYPE html>
-<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width">
-<style>
-  body{{background:#07090f;color:#dde3ed;font-family:sans-serif;
-       display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center}}
-  p{{color:#5e6a7e;font-size:14px}}
-</style></head>
-<body>
-<script>
-  sessionStorage.setItem('jarvis_token','{tok}');
-  sessionStorage.setItem('jarvis_key','{key}');
-  localStorage.setItem('jarvis_device_token','{dev_tok}');
-  setTimeout(function(){{location.replace('/')}},400);
-</script>
-<p>Connecting to JARVIS…</p>
-</body></html>""")
 
         @app.post("/api/device-login")
         async def device_login_ep(req: Request):
@@ -1220,7 +1441,7 @@ class DashboardServer:
                 body = await req.json()
             except Exception:
                 return JSONResponse({"ok": False}, status_code=400)
-            dev_tok = (body.get("device_token") or "").strip()
+            dev_tok = digest(str(body.get("device_token") or "").strip())
             if not dev_tok or dev_tok not in self._device_sessions:
                 return JSONResponse({"ok": False}, status_code=401)
             session_key = self._device_sessions[dev_tok]["session_key"]
@@ -1228,12 +1449,28 @@ class DashboardServer:
             self._tokens[tok] = time.time()
             self._token_keys[tok] = session_key
             self._aes_key(session_key)
-            if self._connect_callback:
-                self._connect_callback()
             asyncio.create_task(self.broadcast(
                 {"type": "sys", "text": "Known device reconnected automatically."}
             ))
             return JSONResponse({"ok": True, "token": tok, "key": session_key})
+
+        @app.post("/api/logout")
+        async def logout(req: Request):
+            if not _auth(req):
+                return JSONResponse({"ok": False}, status_code=401)
+            token = req.headers["authorization"].removeprefix("Bearer ").strip()
+            key = self._token_keys.pop(token, None)
+            self._tokens.pop(token, None)
+            for device, info in tuple(self._device_sessions.items()):
+                if info.get("session_key") == key:
+                    del self._device_sessions[device]
+                    if self.phones:
+                        self.phones.forget(device)
+            for other, session in tuple(self._token_keys.items()):
+                if session == key:
+                    self._tokens.pop(other,None)
+                    self._token_keys.pop(other,None)
+            return {"ok": True}
 
         @app.post("/api/revoke-devices")
         async def revoke_devices(req: Request):
@@ -1253,6 +1490,9 @@ class DashboardServer:
             count = len(self._device_sessions)
             live  = len(self._tokens) - (1 if mine in self._tokens else 0)
             self._device_sessions.clear()
+            self._generation += 1
+            if self.phones:
+                self.phones.forget()
             keep = self._tokens.get(mine)
             self._tokens.clear()
             self._token_keys = {k: v for k, v in self._token_keys.items() if k == mine}
@@ -1310,6 +1550,11 @@ class DashboardServer:
             try:
                 bounds = await asyncio.to_thread(_remote_screen_bounds)
                 return JSONResponse({
+                    "ok": True,
+                    "platform": platform.system(),
+                    "screen": [bounds["width"], bounds["height"]],
+                    "version": 2,
+                    "pointer_stream": True,
                     "width": bounds["width"],
                     "height": bounds["height"],
                     "left": bounds["left"],
@@ -1327,8 +1572,11 @@ class DashboardServer:
 
         @app.get("/api/remote/screen")
         async def remote_screen(req: Request):
+            from core import inputlock
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if inputlock.held():
+                return JSONResponse({"error": "PC bloccato."}, status_code=423)
             try:
                 image, bounds = await asyncio.to_thread(_capture_remote_screen)
                 return Response(
@@ -1352,7 +1600,10 @@ class DashboardServer:
 
         @app.websocket("/ws/remote-screen")
         async def remote_screen_ws(websocket: WebSocket, token: str = ""):
-            if not _valid(token.strip()):
+            from core import inputlock
+            def allowed():
+                return _valid(token.strip()) and not inputlock.held()
+            if not allowed():
                 await websocket.close(code=4001)
                 return
             if self._screen_stream_active:
@@ -1362,35 +1613,64 @@ class DashboardServer:
             executor = ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix="remote-screen-capture"
             )
-            capture = None
+            capture = feedback = None
+            sent, received = 0, None
+            room = asyncio.Event()
+
+            async def acknowledgements():
+                nonlocal received
+                try:
+                    while True:
+                        msg = await websocket.receive_json()
+                        count = msg.get("received") if isinstance(msg, dict) else None
+                        if type(count) is int and (received or 0) <= count <= sent:
+                            received = count
+                            room.set()
+                except (WebSocketDisconnect, ValueError, RuntimeError):
+                    pass
+                finally:
+                    room.set()
+
             try:
                 await websocket.accept()
+                self._active_websockets.add(websocket)
                 loop = asyncio.get_running_loop()
+                feedback = asyncio.create_task(acknowledgements())
                 capture = await loop.run_in_executor(
                     executor, _open_remote_screen_capture
                 )
-                image, bounds = await loop.run_in_executor(
-                    executor, _capture_remote_screen, capture, (960, 540), 50,
-                    False, True
-                )
-                await websocket.send_json({
-                    "type": "info",
-                    "width": bounds["width"],
-                    "height": bounds["height"],
-                    "fps": 60,
-                })
-                await websocket.send_bytes(image)
                 next_frame = loop.time()
-                while True:
-                    next_frame += 1 / 60
+                compact_until = 0
+                while not feedback.done():
                     await asyncio.sleep(max(0.0, next_frame - loop.time()))
-                    if not _valid(token.strip()):
+                    # Bound queued JPEGs on slow links. Older clients without
+                    # acknowledgements still use the socket's backpressure.
+                    if received is not None and sent-received >= 10:
+                        room.clear()
+                        compact_until = loop.time()+3
+                        try:
+                            await asyncio.wait_for(room.wait(), 4)
+                        except TimeoutError:
+                            await websocket.close(code=1011)
+                            return
+                    if feedback.done():
+                        return
+                    if not allowed():
                         await websocket.close(code=4001)
                         return
+                    now = loop.time()
+                    next_frame = max(next_frame+1/60, now)
+                    size, quality = ((640, 360), 42) if now<compact_until else ((960, 540), 50)
                     image, bounds = await loop.run_in_executor(
-                        executor, _capture_remote_screen, capture, (960, 540), 50,
+                        executor, _capture_remote_screen, capture, size, quality,
                         False, True
                     )
+                    if not allowed() or feedback.done():
+                        break
+                    if not sent:
+                        await websocket.send_json({"type":"info", "width":bounds["width"],
+                                                   "height":bounds["height"], "fps":60, "ack":True})
+                    sent += 1
                     await websocket.send_bytes(image)
             except WebSocketDisconnect:
                 pass
@@ -1401,7 +1681,11 @@ class DashboardServer:
                 except Exception:
                     pass
             finally:
+                self._active_websockets.discard(websocket)
                 self._screen_stream_active = False
+                if feedback:
+                    feedback.cancel()
+                    await asyncio.gather(feedback, return_exceptions=True)
                 if capture is not None:
                     try:
                         await asyncio.get_running_loop().run_in_executor(
@@ -1410,6 +1694,25 @@ class DashboardServer:
                     except Exception as exc:
                         print(f"[Dashboard] Could not close screen capture: {exc}")
                 await asyncio.to_thread(executor.shutdown, wait=True)
+
+        def perform_pointer_action(token, body):
+            from core import inputlock
+            key = isinstance(body, dict) and body.get("action")=="key"
+            if key:
+                if not isinstance(body.get("key"),str) or body["key"] not in _REMOTE_KEYS:
+                    raise ValueError("Tasto non disponibile.")
+            else:
+                action, x, y = _pointer_args(body)
+            with self._remote_action_lock:
+                if inputlock.held() or not _valid(token):
+                    raise PermissionError("Controllo del PC sospeso.")
+                if key:
+                    _remote_key(body["key"])
+                elif action=="tap":
+                    _remote_pointer("move", x, y)
+                    _remote_pointer("left", None, None)
+                else:
+                    _remote_pointer(action, x, y)
 
         @app.post("/api/remote/mouse")
         async def remote_mouse(req: Request):
@@ -1420,41 +1723,12 @@ class DashboardServer:
             except Exception:
                 return JSONResponse({"error": "Expected a JSON request body."},
                                     status_code=400)
-            if not isinstance(body, dict):
-                return JSONResponse({"error": "Request body must be a JSON object."},
-                                    status_code=400)
-            action = body.get("action")
-            x, y = body.get("x"), body.get("y")
-            if action == "move":
-                if (isinstance(x, bool) or not isinstance(x, (int, float))
-                        or isinstance(y, bool) or not isinstance(y, (int, float))
-                            or not 0 <= x <= 1 or not 0 <= y <= 1
-                            or not math.isfinite(x) or not math.isfinite(y)):
-                    return JSONResponse(
-                        {"error": "Move coordinates must be numbers between 0 and 1."},
-                        status_code=400,
-                    )
-            elif action == "move_relative":
-                x, y = body.get("dx"), body.get("dy")
-                if (isinstance(x, bool) or not isinstance(x, (int, float))
-                        or isinstance(y, bool) or not isinstance(y, (int, float))
-                        or not math.isfinite(x) or not math.isfinite(y)
-                        or abs(x) > 2 or abs(y) > 2):
-                    return JSONResponse(
-                        {"error": "Relative pointer deltas must be finite and within two screens."},
-                        status_code=400,
-                    )
-            elif action not in ("left", "right"):
-                return JSONResponse({"error": "Action must be move, move_relative, left, or right."},
-                                    status_code=400)
-
-            def perform_pointer_action():
-                with self._remote_action_lock:
-                    _remote_pointer(action, x, y)
-
+            token = req.headers.get("authorization", "").removeprefix("Bearer ").strip()
             try:
-                await asyncio.to_thread(perform_pointer_action)
+                await asyncio.to_thread(perform_pointer_action, token, body)
                 return JSONResponse({"ok": True})
+            except PermissionError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=423)
             except ValueError as exc:
                 return JSONResponse({"error": str(exc)}, status_code=400)
             except Exception as exc:
@@ -1557,6 +1831,11 @@ class DashboardServer:
                         await websocket.close(code=4001)
                         raise WebSocketDisconnect(code=4001)
                     data = await websocket.receive_bytes()
+                    if not data or len(data) % 2 or len(data) > 32000:
+                        await websocket.close(code=1009)
+                        raise WebSocketDisconnect(code=1009)
+                    if self._phone_audio_queue.full():
+                        self._phone_audio_queue.get_nowait()
                     try:
                         self._phone_audio_queue.put_nowait(
                             {"data": data, "mime_type": _PHONE_AUDIO_MIME_TYPE}
@@ -1577,6 +1856,7 @@ class DashboardServer:
 
             try:
                 await websocket.accept()
+                self._active_websockets.add(websocket)
                 self._phone_audio_websocket = websocket
                 while not self._phone_audio_out_queue.empty():
                     try:
@@ -1588,7 +1868,7 @@ class DashboardServer:
                     "output_sample_rate": 24000,
                 })
                 asyncio.create_task(self.broadcast(
-                    {"type": "sys", "text": "Phone microphone live."}
+                    {"type": "sys", "text": "Microfono del telefono attivo."}
                 ))
                 receiver = asyncio.create_task(receive_phone_audio())
                 sender = asyncio.create_task(send_phone_audio())
@@ -1605,6 +1885,7 @@ class DashboardServer:
                     await asyncio.gather(*tasks, return_exceptions=True)
                 if self._phone_audio_websocket is websocket:
                     self._phone_audio_websocket = None
+                self._active_websockets.discard(websocket)
                 self._phone_audio_active = False
                 while not self._phone_audio_queue.empty():
                     try:
@@ -1617,8 +1898,19 @@ class DashboardServer:
                     except asyncio.QueueEmpty:
                         break
                 asyncio.create_task(self.broadcast(
-                    {"type": "sys", "text": "Phone microphone stopped."}
+                    {"type": "sys", "text": "Microfono del telefono spento."}
                 ))
+
+        @app.post("/api/wake-profile")
+        async def wake_profile(req: Request):
+            from core import inputlock
+            if not _auth(req) or inputlock.held():
+                return JSONResponse({},403)
+            try:
+                info = await asyncio.to_thread(_wake_profile, self._ip)
+            except (ValueError, OSError):
+                return JSONResponse({},503)
+            return JSONResponse(info, headers={"Cache-Control":"no-store"})
 
         # ── File sharing ──────────────────────────────────────────────────────
 
@@ -1633,37 +1925,41 @@ class DashboardServer:
                 if not _auth(req):
                     return JSONResponse({"error": "Unauthorized"}, status_code=401)
 
+                from core import inputlock
+                if inputlock.held():
+                    return JSONResponse({"error":"PC bloccato"},status_code=423)
                 safe = _safe_filename(file.filename or "upload")
                 dest = self._uploads_dir / safe
                 stem, suffix = Path(safe).stem, Path(safe).suffix
-                counter = 1
-                while dest.exists():
-                    dest = self._uploads_dir / f"{stem}_{counter}{suffix}"
-                    counter += 1
-
-                size = 0
                 max_bytes = MAX_UPLOAD_MB * 1024 * 1024
+                if file.size is not None and file.size > max_bytes:
+                    return JSONResponse({"error":"File troppo grande"},status_code=413)
+                size = 0
+                created = complete = False
                 try:
-                    with open(dest, "wb") as fout:
-                        while True:
-                            chunk = await file.read(65536)
-                            if not chunk:
-                                break
+                    counter = 1
+                    while True:
+                        try:
+                            output = dest.open("xb")
+                            created = True
+                            break
+                        except FileExistsError:
+                            dest = self._uploads_dir / f"{stem}_{counter}{suffix}"
+                            counter += 1
+                    with output:
+                        while chunk := await file.read(256 * 1024):
                             size += len(chunk)
                             if size > max_bytes:
-                                fout.close()
-                                dest.unlink(missing_ok=True)
-                                return JSONResponse(
-                                    {"error": f"File too large (max {MAX_UPLOAD_MB} MB)"},
-                                    status_code=413,
-                                )
-                            fout.write(chunk)
-                except Exception as exc:
-                    try:
+                                return JSONResponse({"error":"File troppo grande"},status_code=413)
+                            await asyncio.to_thread(output.write, chunk)
+                    if not _auth(req) or inputlock.held():
+                        return JSONResponse({},status_code=423)
+                    complete = True
+                except OSError:
+                    return JSONResponse({"error":"Scrittura non riuscita"},status_code=500)
+                finally:
+                    if created and not complete:
                         dest.unlink(missing_ok=True)
-                    except Exception:
-                        pass
-                    return JSONResponse({"error": str(exc)}, status_code=500)
 
                 self._latest_upload_path = dest
                 asyncio.create_task(self.broadcast({
@@ -1711,15 +2007,30 @@ class DashboardServer:
             return JSONResponse({"files": files})
 
         @app.get("/uploads/{filename}")
-        async def download_file(filename: str, token: str = ""):
+        async def download_file(filename: str, token: str = "", preview: bool = False):
             # Auth via query param — browser <a download> can't send custom headers
             tok = token.strip()
             if not _valid(tok):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            safe = re.sub(r'[/\\]', '', filename)
+            safe = _safe_filename(filename)
             path = self._uploads_dir / safe
             if not path.exists() or not path.is_file():
                 return JSONResponse({"error": "Not found"}, status_code=404)
+            if preview:
+                media_type = mimetypes.guess_type(safe)[0]
+                if media_type not in {
+                    "image/jpeg", "image/png", "image/gif", "image/webp",
+                    "image/bmp", "image/tiff",
+                }:
+                    return JSONResponse({"error": "Unsupported preview type"}, status_code=415)
+                return FileResponse(
+                    str(path),
+                    media_type=media_type,
+                    headers={
+                        "Content-Disposition": "inline",
+                        "X-Content-Type-Options": "nosniff",
+                    },
+                )
             return FileResponse(str(path), filename=safe)
 
         @app.get("/holo", response_class=HTMLResponse)
@@ -1779,22 +2090,28 @@ class DashboardServer:
             if not _valid(req.headers.get("X-Jarvis-Token", "").strip()):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             from plugins._holo import server as holo
-            return JSONResponse({"log": holo.workouts(), "focus": holo.focus})
+            return JSONResponse(holo.body_snapshot())
+
+        @app.post("/holo/api/run")
+        async def holo_body_run(req: Request):
+            if not _valid(req.headers.get("X-Jarvis-Token", "").strip()):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from plugins._holo import server as holo
+            try:
+                return JSONResponse({"saved": holo.save_run(await req.json())})
+            except ValueError:
+                return JSONResponse({"error": "Corsa non valida"}, status_code=400)
 
         @app.get("/holo/api/log")
         async def holo_desk_log(req: Request):
             if not _valid(req.headers.get("X-Jarvis-Token", "").strip()):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from plugins._holo import server as holo
+            q = req.query_params
             try:
-                muscle = req.query_params["muscle"]
-                reps = int(req.query_params["reps"])
-                kg = float(req.query_params["kg"])
-                if not muscle or len(muscle) > 40 or reps < 0 or kg < 0:
-                    raise ValueError("invalid workout values")
+                holo.save_workout(q["muscle"], q["reps"], q["kg"], q.get("sets", 1), q.get("exercise", ""))
             except (KeyError, ValueError):
                 return JSONResponse({"error": "Invalid workout"}, status_code=400)
-            from plugins._holo import server as holo
-            holo.save_workout(muscle, reps, kg)
             return Response(status_code=204)
 
         @app.get("/holo/api/media/{action}")
@@ -1809,12 +2126,13 @@ class DashboardServer:
 
         @app.get("/holo/{name}")
         async def holo_asset(name: str):
-            if name not in {"solar.html", "eye.html", "body.html", "viewer.html", "holo.js", "icons.js"}:
+            if name not in {"solar.html", "eye.html", "body.html", "viewer.html", "holo.js", "icons.js",
+                            "body.js", "athlete.glb", "body-three.js", "training.js"}:
                 return JSONResponse({"error": "Not found"}, status_code=404)
             path = BASE_DIR / "plugins" / "_holo" / name
             if not path.is_file():
                 return JSONResponse({"error": "Not found"}, status_code=404)
-            media_type = "text/javascript" if path.suffix == ".js" else "text/html"
+            media_type = {".js": "text/javascript", ".glb": "model/gltf-binary"}.get(path.suffix, "text/html")
             return Response(path.read_bytes(), media_type=media_type)
 
         @app.websocket("/ws/holo")
@@ -1823,6 +2141,7 @@ class DashboardServer:
                 await websocket.close(code=4001)
                 return
             await websocket.accept()
+            self._active_websockets.add(websocket)
             from plugins._holo import server as holo
             try:
                 while True:
@@ -1833,15 +2152,290 @@ class DashboardServer:
                     holo.from_phone(msg)
             except WebSocketDisconnect:
                 pass
+            finally:
+                self._active_websockets.discard(websocket)
+
+        # ── JARVIS Ultimate: Smart Home, Plugins, Apps, Security, Diagnostics ──
+
+        @app.get("/api/smarthome/overview")
+        async def ha_overview(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse(self._get_ha().overview())
+
+        @app.post("/api/smarthome/config")
+        async def ha_config(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.json()
+            url = str(body.get("url") or "")
+            token = body.get("token")
+            verify_ssl = bool(body.get("verify_ssl", True))
+            mgr = self._get_ha()
+            res = await asyncio.to_thread(mgr.configure, url, token, verify_ssl)
+            if res.get("ok"):
+                mgr.start_background()
+            return JSONResponse(res)
+
+        @app.post("/api/smarthome/refresh")
+        async def ha_refresh(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            mgr = self._get_ha()
+            ok = await asyncio.to_thread(mgr.refresh_states)
+            return JSONResponse({"ok": ok, "overview": mgr.overview()})
+
+        @app.post("/api/smarthome/service")
+        async def ha_service(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.json()
+            domain = str(body.get("domain") or "").strip()
+            service = str(body.get("service") or "").strip()
+            data = body.get("data") if isinstance(body.get("data"), dict) else {}
+            confirmed = bool(body.get("confirmed", False))
+            mgr = self._get_ha()
+            eid = str(data.get("entity_id") or "")
+            if service == "turn_off" and eid and not confirmed:
+                ent = mgr.resolve_entity(eid)
+                if ent and ent.get("essential"):
+                    return JSONResponse({
+                        "ok": False,
+                        "confirmation_required": True,
+                        "error": f"'{ent['name']}' is marked essential. Confirm to turn it off.",
+                    }, status_code=409)
+            res = await asyncio.to_thread(mgr.call_service, domain, service, data)
+            return JSONResponse(res)
+
+        @app.post("/api/smarthome/plug/meta")
+        async def ha_plug_meta(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.json()
+            res = self._get_ha().update_device_meta(
+                str(body.get("entity_id") or ""),
+                custom_name=body.get("custom_name"),
+                room=body.get("room"),
+                category=body.get("category"),
+                essential=body.get("essential"),
+                hidden=body.get("hidden"),
+                notes=body.get("notes"),
+            )
+            return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+        @app.post("/api/smarthome/plugs/non-essential-off")
+        async def ha_non_essential_off(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = {}
+            try:
+                body = await req.json()
+            except Exception:
+                pass
+            res = await asyncio.to_thread(self._get_ha().turn_off_non_essential, body.get("room"))
+            return JSONResponse(res)
+
+        @app.post("/api/smarthome/group")
+        async def ha_save_group(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.json()
+            res = self._get_ha().save_group(
+                str(body.get("group_id") or body.get("name") or ""),
+                str(body.get("name") or ""),
+                list(body.get("entities") or []),
+            )
+            return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+        @app.delete("/api/smarthome/group/{group_id}")
+        async def ha_del_group(group_id: str, req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse(self._get_ha().delete_group(group_id))
+
+        @app.post("/api/smarthome/timer")
+        async def ha_add_timer(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.json()
+            res = self._get_ha().add_timer(
+                str(body.get("entity_id") or ""),
+                str(body.get("service") or "turn_off"),
+                int(body.get("seconds") or 60),
+                str(body.get("label") or ""),
+            )
+            return JSONResponse(res)
+
+        @app.post("/api/smarthome/schedule")
+        async def ha_add_schedule(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.json()
+            res = self._get_ha().add_schedule(
+                str(body.get("entity_id") or ""),
+                str(body.get("service") or "turn_off"),
+                str(body.get("time") or ""),
+                body.get("days"),
+                str(body.get("name") or ""),
+            )
+            return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+        @app.delete("/api/smarthome/schedule/{item_id}")
+        async def ha_del_schedule(item_id: str, req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse(self._get_ha().cancel_schedule_or_timer(item_id))
+
+        @app.post("/api/smarthome/automation")
+        async def ha_save_automation(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.json()
+            return JSONResponse(self._get_ha().save_local_automation(body))
+
+        @app.delete("/api/smarthome/automation/{auto_id}")
+        async def ha_del_automation(auto_id: str, req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse(self._get_ha().delete_local_automation(auto_id))
+
+        @app.get("/api/smarthome/history/{entity_id}")
+        async def ha_history(entity_id: str, req: Request, hours: int = 24):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            res = await asyncio.to_thread(self._get_ha().get_history, entity_id, hours)
+            return JSONResponse(res)
+
+        @app.get("/api/plugins")
+        async def list_plugins(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if self._plugin_registry is None:
+                return JSONResponse({"plugins": [], "available": False})
+            return JSONResponse({"plugins": self._plugin_registry.list_for_ui(), "available": True})
+
+        @app.get("/api/plugins/health")
+        async def plugins_health(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if self._plugin_registry is None:
+                return JSONResponse({"total": 0, "healthy": 0, "errors": 0, "plugins": []})
+            return JSONResponse(self._plugin_registry.health_check())
+
+        @app.post("/api/plugins/{plugin_name}/toggle")
+        async def toggle_plugin(plugin_name: str, req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            body = await req.json()
+            enabled = bool(body.get("enabled", True))
+            if self._plugin_registry is None:
+                return JSONResponse({"ok": False, "error": "Plugin registry unavailable"}, status_code=503)
+            ok = self._plugin_registry.set_enabled(plugin_name, enabled)
+            return JSONResponse({"ok": ok, "name": plugin_name, "enabled": enabled})
+
+        @app.get("/api/apps")
+        async def list_universal_apps(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.universal_apps import list_apps
+            return JSONResponse({"apps": list_apps(self._plugin_registry)})
+
+        @app.post("/api/apps/{app_id}/launch")
+        async def launch_universal_app(app_id: str, req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.universal_apps import launch_app
+            return JSONResponse(launch_app(app_id))
+
+        @app.get("/api/security/status")
+        async def security_status(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.security_center import security_snapshot
+            return JSONResponse(security_snapshot())
+
+        @app.post("/api/security/backup")
+        async def security_backup(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.security_center import create_config_backup
+            return JSONResponse(create_config_backup("dashboard"))
+
+        @app.post("/api/security/permission")
+        async def security_permission(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.security_center import set_plugin_permission
+            body = await req.json()
+            try:
+                perms = set_plugin_permission(
+                    str(body.get("plugin") or ""),
+                    str(body.get("capability") or "execute"),
+                    bool(body.get("allowed", True)),
+                    actor="user",
+                )
+                return JSONResponse({"ok": True, "permissions": perms})
+            except PermissionError as exc:
+                return JSONResponse({"ok": False, "error": str(exc)}, status_code=403)
+
+        @app.post("/api/security/screen")
+        async def security_screen(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.security_center import screen_untrusted_text
+            body = await req.json()
+            return JSONResponse(screen_untrusted_text(str(body.get("text") or "")))
+
+        @app.get("/api/integrations/env")
+        async def integrations_env_status(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.integrations_env import status_summary
+            return JSONResponse(status_summary())
+
+        @app.post("/api/integrations/import-env")
+        async def integrations_import_env(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.integrations_env import import_env_to_secretstore
+            return JSONResponse(import_env_to_secretstore())
+
+        @app.get("/development.js")
+        async def development_script():
+            return HTMLResponse(_read("development.js"), media_type="application/javascript",
+                                headers={"Cache-Control": "no-store"})
+
+        @app.post("/api/development")
+        async def development(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from dashboard.development import dispatch
+            try:
+                body = await req.json()
+                return JSONResponse(await asyncio.to_thread(dispatch, body),
+                                    headers={"Cache-Control": "no-store"})
+            except (TypeError, ValueError, OSError) as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+
+        @app.get("/api/diagnostics")
+        async def diagnostics_report(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from core.diagnostics import full_diagnostics
+            return JSONResponse(full_diagnostics(self._plugin_registry, self._get_ha()))
 
         @app.websocket("/ws")
         async def ws_ep(websocket: WebSocket, token: str = ""):
             tok = token.strip()
             if not _valid(tok):
+                await websocket.accept()
                 await websocket.close(code=4001)
                 return
             await websocket.accept()
+            self._event_loop = asyncio.get_running_loop()
             self._clients.add(websocket)
+            self._chat_tokens[websocket] = tok
+            self._active_websockets.add(websocket)
             for entry in self._history[-50:]:
                 try:
                     await websocket.send_json(entry)
@@ -1850,7 +2444,25 @@ class DashboardServer:
             try:
                 while True:
                     data = await websocket.receive_json()
-                    if data.get("type") == "command":
+                    if not _valid(tok):
+                        await websocket.close(code=4001)
+                        return
+                    if not isinstance(data, dict):
+                        continue
+                    if data.get("type") == "pointer":
+                        # Preserve wire order through the final movement and click.
+                        # No per-frame acknowledgement or chat history entries.
+                        try:
+                            await asyncio.to_thread(perform_pointer_action, tok, data)
+                        except (ValueError, PermissionError) as exc:
+                            await websocket.send_json({"type": "pointer_error", "error": str(exc)})
+                        except Exception as exc:
+                            print(f"[Dashboard] Pointer stream: {type(exc).__name__}")
+                            await websocket.send_json({"type": "pointer_error", "error": "Mouse non disponibile."})
+                        else:
+                            if data["action"] in ("left", "right", "tap", "key"):
+                                await websocket.send_json({"type": "pointer_click", "action": data["action"]})
+                    elif data.get("type") == "command":
                         enc = data.get("enc", "")
                         t   = self._decrypt(tok, enc) if enc else (data.get("text") or "").strip()
                         if t:
@@ -1861,47 +2473,12 @@ class DashboardServer:
                 pass
             finally:
                 self._clients.discard(websocket)
+                self._chat_tokens.pop(websocket, None)
+                self._active_websockets.discard(websocket)
 
         return app
 
     # ── serve ─────────────────────────────────────────────────────────────
-
-    async def _serve_redirector(self) -> None:
-        """A plain-HTTP listener whose only job is to send people to HTTPS.
-
-        THE PROBLEM THIS SOLVES, WHICH LOOKED LIKE THE SERVER BEING DOWN
-            Type `192.168.1.108:8000` into a phone browser and it tries HTTP.
-            The TLS server accepts the connection, finds no handshake and
-            closes it — which Chrome reports as "This site can't be reached,
-            192.168.1.108 refused to connect". The server is running perfectly
-            and the user is told it is off.
-
-            The port that used to sit here was a SECOND HTTPS server, added on
-            the belief that browsers upgrade a bare `ip:port` to https. Some
-            do. Android Chrome does not, so the second port had exactly the
-            same failure as the first.
-
-        So this speaks HTTP, and answers everything with a redirect to the same
-        path on the HTTPS port. Typing the address by hand now works, which is
-        what people do when a QR code is inconvenient.
-        """
-        from fastapi.responses import RedirectResponse
-
-        bounce = FastAPI(docs_url=None, redoc_url=None)
-
-        @bounce.get("/{path:path}")
-        async def _to_https(path: str, request: Request):
-            query = f"?{request.url.query}" if request.url.query else ""
-            return RedirectResponse(
-                f"https://{self._ip}:{SECURE_PORT}/{path}{query}",
-                status_code=307)
-
-        # Leave process-wide logging alone; Uvicorn's formatter setup can abort startup.
-        cfg = uvicorn.Config(bounce, host="0.0.0.0", port=PORT,
-                             log_level="warning", log_config=None)
-        print(f"[Dashboard] Type by hand:  {self._ip}:{PORT}  "
-              f"(sends you to the secure page)")
-        await uvicorn.Server(cfg).serve()
 
     async def serve(self) -> None:
         if not _DEPS_OK:
@@ -1917,52 +2494,20 @@ class DashboardServer:
         # asks for administrator rights here. In a thread: reading the
         # firewall rules takes about a second.
         asyncio.get_running_loop().run_in_executor(
-            None, report_network_access, PORT, SECURE_PORT)
+            None, report_network_access, SECURE_PORT)
 
-        # Only make a certificate if HTTPS was actually asked for. Generating
-        # one nobody uses just leaves a private key on disk.
-        try:
-            import json as _json
-            with open(BASE_DIR / "config" / "api_keys.json", "r",
-                      encoding="utf-8") as f:
-                if _json.load(f).get("dashboard_https"):
-                    _ensure_certs()
-        except Exception:
-            pass
-
-        use_ssl  = self._ssl_enabled()
-        ssl_key  = BASE_DIR / "config" / "certs" / "jarvis.key"
+        if not await asyncio.to_thread(_ensure_certs):
+            self._bind_error = "Certificato HTTPS non disponibile. Controlla config/certs."
+            raise RuntimeError(self._bind_error)
+        ssl_key = BASE_DIR / "config" / "certs" / "jarvis.key"
         ssl_cert = BASE_DIR / "config" / "certs" / "jarvis.crt"
-
-        # TLS IS WANTED, BUT NOT AT THE COST OF NOT STARTING.
-        #
-        # An earlier version returned here when certificates could not be made,
-        # on the argument that serving a remote-control channel in clear is a
-        # different product. The argument is right and the behaviour was wrong:
-        # a dashboard that does not start is not more secure, it is absent, and
-        # the user is left with "refused to connect" and nothing to act on.
-        #
-        # So: HTTPS whenever it can be had — which is almost always, since the
-        # certificate is generated locally on first run — and plain HTTP with a
-        # loud, repeated warning when it cannot. The page keeps working either
-        # way; without a secure context it simply cannot encrypt, and it says
-        # so on screen rather than pretending.
-        if use_ssl:
-            asyncio.create_task(self._serve_redirector())
-        else:
-            print("[Dashboard] Plain HTTP on your local network. Commands are "
-                  "not encrypted; the pairing key still gates access.")
-            print('[Dashboard] For HTTPS set "dashboard_https": true in '
-                  'config/api_keys.json (your phone will ask you to trust the '
-                  'certificate once).')
 
         # Keep the dashboard from reconfiguring process-wide logging.
         cfg = uvicorn.Config(
             self.app, host="0.0.0.0",
-            port=SECURE_PORT if use_ssl else PORT, log_level="warning",
+            port=SECURE_PORT, log_level="warning",
             log_config=None,
-            **({"ssl_keyfile": str(ssl_key), "ssl_certfile": str(ssl_cert)}
-               if use_ssl else {}),
+            ssl_keyfile=str(ssl_key), ssl_certfile=str(ssl_cert), access_log=False,
         )
 
         # CAN THIS PORT ACTUALLY BE TAKEN?
@@ -1981,11 +2526,11 @@ class DashboardServer:
         # being tested for, so setting it made the probe always succeed.
         _probe = _socket.socket()
         try:
-            _probe.bind(("0.0.0.0", SECURE_PORT if use_ssl else PORT))
+            _probe.bind(("0.0.0.0", SECURE_PORT))
         except OSError as exc:
             _probe.close()
             self._bind_error = (
-                f"port {SECURE_PORT if use_ssl else PORT} is already in use — "
+                f"port {SECURE_PORT} is already in use — "
                 f"another copy of JARVIS is probably running. Close it and "
                 f"restart, or the phone dashboard will stay unreachable "
                 f"({exc.__class__.__name__})")
@@ -1995,4 +2540,5 @@ class DashboardServer:
 
         print(f"[Dashboard] {self.get_url()}")
         print("[Dashboard] Press 'Remote Control' in JARVIS UI to get the QR code.")
-        await uvicorn.Server(cfg).serve()
+        self._server = uvicorn.Server(cfg)
+        await self._server.serve()

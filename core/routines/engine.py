@@ -44,6 +44,7 @@ TWO OPTIONAL HOOKS, for a host whose clock is not this machine's
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import secrets
 import threading
 import time
@@ -76,6 +77,8 @@ class RoutineEngine:
         self._firing = threading.local()
         self._clock, self._mono, self._tick, self._log = clock, mono, tick, log
         self._lock = threading.RLock()
+        self._tick_lock = threading.Lock()
+        self._running = set()
         self._doc = self._load()
         self._session_at: float | None = None
         self._startup_awake = False
@@ -107,7 +110,7 @@ class RoutineEngine:
     def firing(self) -> dict | None:
         """The routine being carried out on this thread, while the host runs it."""
         r = getattr(self._firing, "routine", None)
-        return dict(r) if r else None
+        return deepcopy(r) if r else None
 
     # ── storage ──────────────────────────────────────────────────────────────
     def _load(self) -> dict:
@@ -169,20 +172,20 @@ class RoutineEngine:
     # ── the public surface ───────────────────────────────────────────────────
     def list(self) -> list[dict]:
         with self._lock:
-            return [dict(r) for r in self._doc["routines"]]
+            return deepcopy(self._doc["routines"])
 
     def get(self, rid: str) -> dict | None:
         with self._lock:
             r = self._find(rid)
-            return dict(r) if r else None
+            return deepcopy(r) if r else None
 
     def _find(self, rid: str) -> dict | None:
-        return next((r for r in self._doc["routines"] if r["id"] == rid), None)
+        return next((r for r in self._doc["routines"] if isinstance(r, dict) and r.get("id") == rid), None)
 
     def find_builtin(self, name: str) -> dict | None:
         with self._lock:
             r = next((r for r in self._doc["routines"] if r.get("builtin") == name), None)
-            return dict(r) if r else None
+            return deepcopy(r) if r else None
 
     def add(self, name: str, kind: str, text: str = "", trigger: dict | None = None,
             options: dict | None = None, deliver: str = "voice", agent: str = "general",
@@ -214,13 +217,15 @@ class RoutineEngine:
             self._doc["routines"].append(r)
             self._save()
         self._wake.set()
-        return dict(r)
+        return deepcopy(r)
 
     def update(self, rid: str, **fields) -> dict:
         with self._lock:
             r = self._find(rid)
             if r is None:
                 raise ValueError("no routine with that id")
+            original = r
+            r = deepcopy(original)
             if "trigger" in fields and fields["trigger"]:
                 r["trigger"] = self._check_trigger(fields.pop("trigger"))
                 r["next_ts"] = 0.0
@@ -235,8 +240,9 @@ class RoutineEngine:
                 if nxt is None:
                     raise ValueError("that time has already passed")
                 r["next_ts"] = nxt.timestamp()
+            original.update(r)
             self._save()
-            out = dict(r)
+            out = deepcopy(r)
         self._wake.set()
         return out
 
@@ -319,34 +325,49 @@ class RoutineEngine:
         dt = self.local_dt(now)
         ready = bool(self._host("ready", default=False))
         idle = float(self._host("idle_seconds", default=0.0) or 0.0)
-        for r in self.list():
-            if not r["enabled"]:
-                continue
-            t = r["trigger"]["type"]
-            if t == "startup":
-                if r["id"] in self._startup_done or self._session_at is None:
-                    continue
-                if not self._startup_awake:
-                    self._startup_done.add(r["id"])
-                elif ready:
-                    self._startup_done.add(r["id"])
-                    self._fire(r)
-                elif self._mono() - self._session_at > STARTUP_WINDOW:
-                    self._startup_done.add(r["id"])
-                    self._log(f"[Routines] '{r['name']}' skipped: the assistant was not ready after start")
-            elif t == "idle":
-                if not ready or (r["quiet"] and self.in_quiet(dt)):
-                    continue
-                trig = r["trigger"]
-                if idle < trig["minutes"] * 60:
-                    continue
-                last = self._idle_last.get(r["id"])
-                if last is not None and self._mono() - last < trig["cooldown"] * 60:
-                    continue
-                self._idle_last[r["id"]] = self._mono()
+        if not self._tick_lock.acquire(blocking=False):
+            return
+        try:
+            for r in self.list():
+                try:
+                    self._tick_one(r, now, dt, ready, idle)
+                except Exception as exc:
+                    name = r.get("name", "?") if isinstance(r, dict) else "?"
+                    self._log(f"[Routines] '{name}' skipped: {type(exc).__name__}: {exc}")
+        finally:
+            self._tick_lock.release()
+
+    def _tick_one(self, r, now, dt, ready, idle):
+        if not r["enabled"]:
+            return
+        t = r["trigger"]["type"]
+        if t == "startup":
+            if r["id"] in self._startup_done or self._session_at is None:
+                return
+            if not self._startup_awake:
+                self._startup_done.add(r["id"])
+            elif r.get("quiet") and self.in_quiet(dt):
+                self._startup_done.add(r["id"])
+                self._log(f"[Routines] '{r['name']}' skipped during quiet hours")
+            elif ready:
+                self._startup_done.add(r["id"])
                 self._fire(r)
-            elif t == "time":
-                self._tick_time(r, now, dt, ready and idle >= CALM_SECONDS)
+            elif self._mono() - self._session_at > STARTUP_WINDOW:
+                self._startup_done.add(r["id"])
+                self._log(f"[Routines] '{r['name']}' skipped: the assistant was not ready after start")
+        elif t == "idle":
+            if not ready or (r["quiet"] and self.in_quiet(dt)):
+                return
+            trig = r["trigger"]
+            if idle < trig["minutes"] * 60:
+                return
+            last = self._idle_last.get(r["id"])
+            if last is not None and self._mono() - last < trig["cooldown"] * 60:
+                return
+            self._idle_last[r["id"]] = self._mono()
+            self._fire(r)
+        elif t == "time":
+            self._tick_time(r, now, dt, ready and idle >= CALM_SECONDS)
 
     def _tick_time(self, r: dict, now: float, dt: datetime, ready: bool) -> None:
         nxt = float(r.get("next_ts") or 0)
@@ -362,15 +383,17 @@ class RoutineEngine:
         if late > self.grace(r):
             self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
             return
-        if r["kind"] != "task" and not ready:
+        if r["kind"] != "task" and not ready and not self._queued_reminder(r):
             return                                   # wait for the assistant, within grace
-        self._fire(r)
-        self._advance(r["id"], dt)
+        if self._fire(r) != "busy":
+            self._advance(r["id"], dt, expected=r)
 
-    def _advance(self, rid: str, dt: datetime, note: str = "") -> None:
+    def _advance(self, rid: str, dt: datetime, note: str = "", expected=None) -> None:
         with self._lock:
             r = self._find(rid)
             if r is None:
+                return
+            if expected and (r["trigger"] != expected["trigger"] or r["next_ts"] != expected["next_ts"]):
                 return
             if note:
                 self._log(f"[Routines] '{r['name']}' skipped — {note}")
@@ -385,13 +408,36 @@ class RoutineEngine:
                 r["next_ts"] = nxt.timestamp()
             self._save()
 
+    def _queued_reminder(self, r):
+        return (r["kind"] == "say" and r.get("options", {}).get("alert") is True
+                and callable(getattr(self.host, "queue_reminder", None)))
+
     def _fire(self, r: dict, manual: bool = False) -> str:
+        rid = r["id"]
+        with self._lock:
+            live = self._find(rid)
+            if not live or (not manual and (not live["enabled"] or live != r)):
+                return "busy"
+            if rid in self._running:
+                return "busy"
+            self._running.add(rid)
+        previous = self.firing()
+        try:
+            return self._execute(r, manual)
+        finally:
+            self._firing.routine = previous
+            with self._lock:
+                self._running.discard(rid)
+
+    def _execute(self, r, manual):
         kind = r["kind"]
         self._firing.routine = r
         try:
             # Called directly rather than through _host: a failure here is the
             # routine's result, and run_now has to be able to say so.
-            if kind == "say":
+            if self._queued_reminder(r):
+                self.host.queue_reminder(r["text"])
+            elif kind == "say":
                 self.host.say(r["text"])
             elif kind == "prompt":
                 self.host.prompt(self.prompt_text(r))

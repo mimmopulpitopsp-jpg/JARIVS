@@ -420,15 +420,17 @@ class OpenAICompatLLM:
     # -- one-shot, synchronous: this is what core/gemini.py's ladder uses ----
     def complete(self, messages: list[dict], tools: list[dict] | None = None,
                  *, timeout: float | None = None,
+                 response_format: dict | None = None,
                  temperature: float | None = None) -> tuple[str, list[FunctionCall]]:
         """Text and any tool calls. Raises on failure so the ladder can read the
         error, classify it and rest this rung exactly as it rests a Gemini one."""
         try:
             with self._httpx.Client(timeout=timeout or self.timeout,
                                     trust_env=self._trust_env) as cl:
-                r = cl.post(f"{self.base}/chat/completions",
-                            headers=self._headers(),
-                            json=self._body(messages, tools, False, temperature))
+                body = self._body(messages, tools, False, temperature)
+                if response_format:
+                    body["response_format"] = response_format
+                r = cl.post(f"{self.base}/chat/completions", headers=self._headers(), json=body)
                 if r.status_code >= 400:
                     raise RuntimeError(f"{r.status_code} {_terse(r.text)}")
                 data = r.json()

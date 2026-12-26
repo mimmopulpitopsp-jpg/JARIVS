@@ -55,8 +55,9 @@ if (!supabaseUrl || !supabaseKey) {
     }
 
     const isAdmin = data.role === "admin";
-    document.querySelector("#account-role").textContent =
-      isAdmin ? "Ruolo: amministratore" : "Ruolo: utente";
+    document.querySelector("#account-role").textContent = isAdmin
+      ? "Ruolo: amministratore"
+      : "Ruolo: utente — chat privata, senza accesso al PC";
     document.querySelector("#admin-mfa").hidden = !isAdmin;
     await loadConversations(user.id);
     if (!isAdmin) return;
@@ -217,7 +218,7 @@ if (!supabaseUrl || !supabaseKey) {
   document.querySelector("#chat-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const input = document.querySelector("#chat-input");
-    const button = event.currentTarget.querySelector("button");
+    const button = document.querySelector("#chat-send");
     const text = input.value.trim();
     if (!text || !activeConversationId) return;
     document.querySelector("#chat-message").textContent = "";
@@ -243,6 +244,62 @@ if (!supabaseUrl || !supabaseKey) {
       button.disabled = false;
     }
   });
+
+  const chatMicButton = document.querySelector("#chat-mic");
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    chatMicButton.disabled = true;
+    chatMicButton.title = "Riconoscimento vocale non supportato da questo browser.";
+  } else {
+    let recognition = null;
+    chatMicButton.addEventListener("click", () => {
+      if (recognition) {
+        recognition.stop();
+        return;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.lang = navigator.language || "it-IT";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      chatMicButton.textContent = "Stop";
+      chatMicButton.setAttribute("aria-pressed", "true");
+      document.querySelector("#chat-message").textContent = "Ascolto…";
+
+      recognition.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .filter((result) => result.isFinal)
+          .map((result) => result[0].transcript)
+          .join(" ")
+          .trim();
+        if (!transcript) return;
+        const input = document.querySelector("#chat-input");
+        input.value = `${input.value.trim()} ${transcript}`.trim();
+        document.querySelector("#chat-form").requestSubmit();
+      };
+      recognition.onerror = (event) => {
+        if (event.error !== "no-speech" && event.error !== "aborted") {
+          document.querySelector("#chat-message").textContent =
+            `Riconoscimento vocale non riuscito: ${event.error}.`;
+        }
+      };
+      recognition.onend = () => {
+        recognition = null;
+        chatMicButton.textContent = "Parla";
+        chatMicButton.setAttribute("aria-pressed", "false");
+      };
+
+      try {
+        recognition.start();
+      } catch (error) {
+        recognition = null;
+        chatMicButton.textContent = "Parla";
+        chatMicButton.setAttribute("aria-pressed", "false");
+        document.querySelector("#chat-message").textContent =
+          `Microfono non avviato: ${error.message}`;
+      }
+    });
+  }
 
   document.querySelector("#mfa-button").addEventListener("click", async () => {
     const message = document.querySelector("#mfa-message");
@@ -389,12 +446,73 @@ if (!supabaseUrl || !supabaseKey) {
     }
   }
 
+  const remotePages = Array.from(document.querySelectorAll(".remote-page"));
+  document.querySelectorAll(".remote-tab").forEach((button) => {
+    button.addEventListener("click", () => {
+      const activePage = button.dataset.remotePage;
+      remotePages.forEach((page) => {
+        page.hidden = page.id !== activePage;
+      });
+      document.querySelectorAll(".remote-tab").forEach((tab) => {
+        tab.classList.toggle("active", tab === button);
+      });
+    });
+  });
+
   document.querySelector("#remote-chat-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const input = document.querySelector("#remote-chat-input");
     const text = input.value.trim();
     if (!text) return;
     await runRemote("assistant_message", { text }, () => { input.value = ""; });
+  });
+
+  const mousePad = document.querySelector("#remote-mouse-pad");
+  let mouseGesture = null;
+  mousePad.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    mousePad.setPointerCapture(event.pointerId);
+    mouseGesture = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      dx: 0,
+      dy: 0,
+    };
+  });
+  mousePad.addEventListener("pointermove", (event) => {
+    if (!mouseGesture || mouseGesture.pointerId !== event.pointerId) return;
+    const dx = event.clientX - mouseGesture.startX;
+    const dy = event.clientY - mouseGesture.startY;
+    if (!mouseGesture.moved && Math.hypot(dx, dy) < 8) return;
+    mouseGesture.moved = true;
+    const rect = mousePad.getBoundingClientRect();
+    mouseGesture.dx = Math.max(-2, Math.min(2, dx / rect.width));
+    mouseGesture.dy = Math.max(-2, Math.min(2, dy / rect.height));
+  });
+  mousePad.addEventListener("pointerup", async (event) => {
+    if (!mouseGesture || mouseGesture.pointerId !== event.pointerId) return;
+    const gesture = mouseGesture;
+    mouseGesture = null;
+    try {
+      mousePad.releasePointerCapture(event.pointerId);
+    } catch {}
+    if (gesture.moved) {
+      await runRemote("pointer", {
+        action: "move_relative",
+        dx: gesture.dx,
+        dy: gesture.dy,
+      });
+    } else {
+      await runRemote("pointer", { action: "left" });
+    }
+  });
+  mousePad.addEventListener("pointercancel", () => {
+    mouseGesture = null;
+  });
+  document.querySelector("#remote-right-click").addEventListener("click", () => {
+    void runRemote("pointer", { action: "right" });
   });
 
   document.querySelector("#remote-screen-button").addEventListener("click", () => {
@@ -410,6 +528,17 @@ if (!supabaseUrl || !supabaseKey) {
     const x = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
     const y = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
     void runRemote("pointer", { action: "click", x, y });
+  });
+
+  document.querySelector("#remote-screen-fullscreen").addEventListener("click", async () => {
+    const screen = document.querySelector("#remote-screen");
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await screen.requestFullscreen();
+    } catch (error) {
+      document.querySelector("#remote-message").textContent =
+        `Schermo intero non disponibile: ${error.message}`;
+    }
   });
 
   document.querySelector("#remote-wake-button").addEventListener("click", () => {

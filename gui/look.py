@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 
 from gui.style import blend, px_font, with_alpha
 from gui.theme import C, qcol
+from PyQt6.QtGui import QColor
 
 try:
     from memory.config_manager import UI_LOOK_DEFAULTS, get_ui_look, save_ui_look
@@ -48,6 +49,9 @@ class _Look(dict):
     def reload(self) -> None:
         try:
             self.update(get_ui_look())
+            self.update(hybrid=True, panels="hud")
+            if not self.get("tv_layout"):
+                self.update(tv_layout=True, orb="plasma", backdrop="grid")
         except Exception:
             self.update(UI_LOOK_DEFAULTS)
 
@@ -117,7 +121,7 @@ class HudRoot(QWidget):
         W, H = max(1, self.width()), max(1, self.height())
         dpr = self.devicePixelRatioF() or 1.0
         key = (W, H, dpr, C.PRI, C.BG, LOOK.get("backdrop"), LOOK.get("glow"),
-               LOOK.hud, getattr(self, "_hint_key", None))
+               LOOK.hud, LOOK.get("hybrid", True), getattr(self, "_hint_key", None))
         if self._pm is None or self._key != key:
             self._pm = _render_ground(W, H, dpr, self._lines if LOOK.hud else [],
                                       self._core if LOOK.hud else None)
@@ -138,6 +142,9 @@ class HudRoot(QWidget):
 def _render_ground(W: int, H: int, dpr: float, lines, core) -> QPixmap:
     pm = QPixmap(int(W * dpr), int(H * dpr))
     pm.setDevicePixelRatio(dpr)
+    if LOOK.get("backdrop") == "black":
+        pm.fill(Qt.GlobalColor.black)
+        return pm
     pm.fill(qcol(C.BG))
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -150,6 +157,15 @@ def _render_ground(W: int, H: int, dpr: float, lines, core) -> QPixmap:
     lg.setColorAt(0.45, blend(C.PRI, min(0.06, 0.030 * g)))
     lg.setColorAt(1.0, qcol(C.BG))
     p.fillRect(QRectF(0, 0, W, H), QBrush(lg))
+
+    base = qcol(C.PRI)
+    for fx, fy, shift in ((0.22, 0.18, 34), (0.80, 0.85, -12)):
+        h, s, v, _ = base.getHsv()
+        tint = QColor.fromHsv((max(0, h) + shift) % 360, s, v, int(min(60, 34 * g)))
+        au = QRadialGradient(W * fx, H * fy, W * 0.42)
+        au.setColorAt(0.0, tint)
+        au.setColorAt(1.0, QColor(tint.red(), tint.green(), tint.blue(), 0))
+        p.fillRect(QRectF(0, 0, W, H), QBrush(au))
 
     kind = LOOK.get("backdrop", "grid")
     if kind == "grid":
@@ -256,7 +272,7 @@ def _render_ground(W: int, H: int, dpr: float, lines, core) -> QPixmap:
     p.setPen(QPen(with_alpha(C.PRI, 0.16), 1))
     y = H * 0.22
     i = 0
-    while y < H * 0.78:
+    while False:  # niente righelli ai bordi
         ln = 7 if i % 5 == 0 else 3
         p.drawLine(QLineF(2, y, 2 + ln, y))
         p.drawLine(QLineF(W - 2, y, W - 2 - ln, y))
@@ -336,7 +352,7 @@ class DockButton(QPushButton):
         paint_icon(p, self._kind, QRectF(cx - 8, cy - 8, 16, 16),
                    qcol(C.WHITE) if (on or hot) else col)
         p.setFont(px_font(8, QFont.Weight.DemiBold, spacing=1.4))
-        p.setPen(QPen(qcol(C.WHITE) if (on or hot) else with_alpha(C.PRI, 0.75)))
+        p.setPen(QPen(qcol(C.WHITE) if (on or hot) else with_alpha(C.WHITE, 0.72)))
         p.drawText(QRectF(0, 37, W, 14), Qt.AlignmentFlag.AlignCenter, self._label)
         p.end()
 
@@ -468,7 +484,7 @@ class _Seg(QWidget):
             b.setStyleSheet(
                 f"QPushButton {{ background: {C.PRI_GHO if on else 'transparent'};"
                 f" color: {C.WHITE if on else C.TEXT_DIM};"
-                f" border: 1px solid {C.PRI if on else C.BORDER_A}; border-radius: 0px; }}"
+                f" border: 1px solid {C.BORDER_B if on else C.BORDER_A}; border-radius: 12px; }}"
                 f"QPushButton:hover {{ color: {C.WHITE}; border-color: {C.PRI}; }}")
         if emit:
             self.picked.emit(value)
@@ -523,12 +539,12 @@ class AppearanceOverlay(QFrame):
         lay.setSpacing(10)
 
         head = QHBoxLayout()
-        t = QLabel("APPEARANCE")
+        t = QLabel("ASPETTO")
         t.setFont(px_font(14, QFont.Weight.DemiBold, spacing=4))
         t.setStyleSheet(f"color: {C.PRI}; background: transparent;")
         head.addWidget(t)
         head.addStretch()
-        x = QPushButton("DONE")
+        x = QPushButton("Fine")
         x.setFixedSize(80, 28)
         x.setCursor(Qt.CursorShape.PointingHandCursor)
         x.setFont(px_font(10, QFont.Weight.DemiBold, spacing=1.4))
@@ -537,7 +553,7 @@ class AppearanceOverlay(QFrame):
         x.clicked.connect(self._close)
         head.addWidget(x)
         lay.addLayout(head)
-        sub = QLabel("Changes show at once and are kept.")
+        sub = QLabel("Le modifiche si applicano e si salvano subito.")
         sub.setFont(px_font(10))
         sub.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         lay.addWidget(sub)
@@ -564,9 +580,9 @@ class AppearanceOverlay(QFrame):
             grid.addWidget(w, rowi[0], 1)
             rowi[0] += 1
 
-        self._centre = _Seg((("deck", "ARC CORE"), ("core", "REACTOR"), ("face", "FACE")), centre)
+        self._centre = _Seg((("plasma", "PLASMA"), ("brain", "SFERA"), ("vortice", "VORTICE")), LOOK.get("orb"))
         self._centre.picked.connect(self.centre_picked.emit)
-        row("CENTRE", self._centre)
+        row("SCENA", self._centre)
 
         sw_box = QWidget()
         sw = QHBoxLayout(sw_box)
@@ -578,7 +594,7 @@ class AppearanceOverlay(QFrame):
             s.clicked.connect(lambda _c=False, h=hx: self._pick_accent(h))
             sw.addWidget(s)
             self._swatches.append(s)
-        more = QPushButton("CUSTOM…")
+        more = QPushButton("Altro…")
         more.setFixedHeight(26)
         more.setCursor(Qt.CursorShape.PointingHandCursor)
         more.setFont(px_font(9, QFont.Weight.DemiBold, spacing=1.2))
@@ -588,7 +604,8 @@ class AppearanceOverlay(QFrame):
         more.clicked.connect(self.custom_colour.emit)
         sw.addStretch()
         sw.addWidget(more)
-        row("COLOUR", sw_box)
+        row("Colore", sw_box)
+        sw_box.setEnabled(True)
         self._mark_accent(accent)
 
         def seg(key, options, label):
@@ -597,10 +614,9 @@ class AppearanceOverlay(QFrame):
             row(label, s)
             return s
 
-        seg("panels", (("hud", "HUD"), ("classic", "CLASSIC")), "PANELS")
-        seg("backdrop", (("grid", "GRID"), ("hex", "HEX"), ("stars", "STARS"), ("plain", "PLAIN")),
-            "BACKGROUND")
-        seg("motion", (("full", "FULL"), ("calm", "CALM"), ("off", "STILL")), "MOTION")
+        seg("backdrop", (("grid", "Griglia"), ("hex", "Esagoni"), ("stars", "Stelle"), ("plain", "Blu"), ("black", "Nero")),
+            "Sfondo")
+        seg("motion", (("full", "Fluido"), ("calm", "Lento"), ("off", "Fermo")), "Movimento")
 
         def slider(key, label):
             s = QSlider(Qt.Orientation.Horizontal)
@@ -616,8 +632,8 @@ class AppearanceOverlay(QFrame):
             row(label, s)
             return s
 
-        slider("glow", "GLOW")
-        slider("glass", "PANEL GLASS")
+        slider("glow", "Bagliore")
+        slider("glass", "Vetro")
 
         def toggles(pairs, label, getter, setter):
             box = QWidget()
@@ -638,22 +654,22 @@ class AppearanceOverlay(QFrame):
                     btn.setStyleSheet(
                         f"QPushButton {{ background: {C.PRI_GHO if on else 'transparent'};"
                         f" color: {C.WHITE if on else C.TEXT_DIM};"
-                        f" border: 1px solid {C.PRI if on else C.BORDER_A}; }}"
+                        f" border: 1px solid {C.BORDER_B if on else C.BORDER_A}; border-radius:12px; }}"
                         f"QPushButton:hover {{ border-color: {C.PRI}; }}")
                 paint()
                 b.toggled.connect(lambda on, k=key, fn=paint: (fn(), setter(k, on)))
                 h.addWidget(b, 1)
             row(label, box)
 
-        toggles((("parallax", "PARALLAX"), ("scanlines", "SCANLINES"), ("boot", "START-UP")),
-                "EFFECTS", lambda k: bool(LOOK.get(k, True)), self._set)
-        toggles((("systems", "SYSTEMS"), ("windows", "APPS"), ("network", "NETWORK"),
-                 ("status", "STATUS"), ("tasks", "TASKS")),
-                "PANELS SHOWN", LOOK.module_on, self._set_module)
+        toggles((("parallax", "Parallasse"), ("scanlines", "Linee"), ("boot", "Avvio")),
+                "Effetti", lambda k: bool(LOOK.get(k, True)), self._set)
+        toggles((("systems", "Sistema"), ("windows", "App"), ("network", "Rete"),
+                 ("status", "Stato"), ("tasks", "Attività")),
+                "Pannelli", LOOK.module_on, self._set_module)
         bl.addLayout(grid)
 
         foot = QHBoxLayout()
-        reset = QPushButton("RESET TO DEFAULT")
+        reset = QPushButton("Ripristina predefiniti")
         reset.setFixedHeight(26)
         reset.setCursor(Qt.CursorShape.PointingHandCursor)
         reset.setFont(px_font(9, QFont.Weight.DemiBold, spacing=1.2))
@@ -676,7 +692,11 @@ class AppearanceOverlay(QFrame):
 
     def sizeHint(self):
         from PyQt6.QtCore import QSize
-        return QSize(520, 640)
+        return QSize(520, 426)
+
+    def _preset(self, hybrid):
+        self._set("hybrid", hybrid)
+        self._close(rebuild=True)
 
     def _set(self, key: str, value, save: bool = True) -> None:
         if save:
@@ -707,9 +727,10 @@ class AppearanceOverlay(QFrame):
     def _reset(self) -> None:
         for k, v in UI_LOOK_DEFAULTS.items():
             LOOK[k] = dict(v) if isinstance(v, dict) else v
-        LOOK.set("panels", LOOK["panels"])
-        self.centre_picked.emit("deck")
-        self.accent_picked.emit(ACCENTS[0][1])
+        LOOK.update(orb="plasma", tv_layout=True, backdrop="grid")
+        from gui.theme import DEFAULT_UI_COLOR
+        self.accent_picked.emit(DEFAULT_UI_COLOR)
+        LOOK.set("hybrid", True)
         self.look_changed.emit("*")
         self._close(rebuild=True)
 

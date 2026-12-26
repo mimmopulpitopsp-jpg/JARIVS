@@ -144,8 +144,24 @@ def save_assistant_config(assistant_name: str, user_name: str) -> None:
 # ── Assistant voice ──────────────────────────────────────────────────────────
 # Gemini Live prebuilt voices. Names are proper nouns — identical in every
 # language, so this list is safe to show verbatim in any locale.
-AVAILABLE_VOICES = ["Charon", "Puck", "Kore", "Fenrir", "Aoede"]
+AVAILABLE_VOICES = ["Charon", "Algieba", "Orus", "Puck", "Kore", "Fenrir", "Aoede"]
 DEFAULT_VOICE    = "Charon"
+
+
+def share_dashboard_memory() -> bool:
+    return load_api_keys().get("share_dashboard_memory") is True
+
+
+@_locked
+def save_dashboard_memory(enabled: bool) -> None:
+    data = _read_for_write()
+    data["share_dashboard_memory"] = bool(enabled)
+    _write_config(data)
+
+
+def get_voice_profile() -> bool:
+    """The JARVIS delivery and local equalizer can be disabled together."""
+    return load_api_keys().get("jarvis_voice", True) is True
 
 
 def get_voice() -> str:
@@ -188,19 +204,11 @@ def save_push_to_talk_enabled(enabled: bool) -> None:
     _save_flag("push_to_talk_enabled", enabled)
 
 
-HUD_STYLES = ("deck", "face", "core")
+HUD_STYLES = ("deck", "core")
 
 
 def get_hud_style() -> str:
-    """Which centrepiece the HUD draws: the animated head, or the reactor core.
-
-    Taste, not capability — both render in the same software painter and cost
-    about the same. Defaults to the head because that is what MARK LIV shipped
-    with; anyone who preferred the older look can switch back in ⚙ and the
-    choice survives a restart.
-    """
-    # Mark 58: the Deck is the look a new install starts with; a choice
-    # already made (the head, the reactor) is kept.
+    """Return a supported centrepiece style (deck or 3-D reactor core)."""
     v = str(load_api_keys().get("hud_style", "deck")).strip().lower()
     return v if v in HUD_STYLES else "deck"
 
@@ -249,17 +257,8 @@ def save_thinking_enabled(enabled: bool) -> None:
 def get_turn_tuning() -> dict:
     """How eagerly the server decides you have stopped speaking.
 
-    OFF by default, and that default was earned. Cutting turns shorter looks
-    like a free speed win and is not: proactive audio has to judge whether an
-    utterance was even addressed to the assistant, and a turn clipped early
-    gives it less to judge, so it stays quiet — and the reply to your first
-    sentence only arrives once your second one has given it enough context.
-    That reads as the assistant being a turn behind, which is far worse than
-    the fraction of a second the tuning saves.
-
-    Turn it on with "turn_tuning": {"enabled": true} if your own microphone and
-    speaking pace suit it. `silence_ms` is the one that is felt: the pause the
-    server sits through before accepting your turn is over.
+    Leave room for short pauses and retain the onset of a quiet first word.
+    Explicit custom values take precedence. Disabling uses server defaults.
     """
     cfg = load_api_keys().get("turn_tuning")
     cfg = cfg if isinstance(cfg, dict) else {}
@@ -271,12 +270,12 @@ def get_turn_tuning() -> dict:
             return default
 
     return {
-        "enabled":    bool(cfg.get("enabled", False)),
+        "enabled":    bool(cfg.get("enabled", True)),
         "silence_ms": _int("silence_ms", 550, 200, 3000),
-        "prefix_ms":  _int("prefix_ms", 150, 0, 1000),
+        "prefix_ms":  _int("prefix_ms", 320, 0, 1000),
         # "high" = quicker to decide speech has ended.
-        "end_sensitivity":   str(cfg.get("end_sensitivity", "high")).lower(),
-        "start_sensitivity": str(cfg.get("start_sensitivity", "default")).lower(),
+        "end_sensitivity":   str(cfg.get("end_sensitivity", "default")).lower(),
+        "start_sensitivity": str(cfg.get("start_sensitivity", "high")).lower(),
     }
 
 
@@ -295,13 +294,9 @@ def get_proactive_audio_enabled() -> bool:
     """Whether the model gets to decide an utterance was not aimed at it and
     stay quiet.
 
-    On by default — it is what stops the assistant answering the room. But it
-    is also the first thing to switch off if replies ever seem to arrive a turn
-    late: what looks like lag is usually the model having judged your previous
-    sentence as not addressed to it, and only changing its mind once the next
-    one arrives.
+    Optional on compatible Live models. Can suppress brief direct requests.
     """
-    return bool(load_api_keys().get("proactive_audio", True))
+    return bool(load_api_keys().get("proactive_audio", False))
 
 
 def save_proactive_audio_enabled(enabled: bool) -> None:
@@ -390,12 +385,19 @@ def save_output_device(name: str) -> None:
     _patch_config(output_device=(name or "").strip())
 
 
+def plugin_enabled_snapshot() -> dict[str, bool]:
+    """Read all toggles once per list refresh without caching across edits."""
+    values = load_api_keys().get("plugins_enabled")
+    if not isinstance(values, dict):
+        return {}
+    return {key: value for key, value in values.items() if isinstance(value, bool)}
+
+
 def get_plugin_enabled(plugin_name: str, default: bool = True) -> bool:
     """Plugins are enabled by default the moment they're discovered (opt-out
     model). `default` is what to answer before the user chose (plugins written
     for Torvis pass their own)."""
-    v = load_api_keys().get("plugins_enabled", {}).get(plugin_name)
-    return v if isinstance(v, bool) else default
+    return plugin_enabled_snapshot().get(plugin_name, default)
 
 
 # ── Per-plugin settings ("tokens" / connection details) ───────────────────────
@@ -677,9 +679,13 @@ def save_providers(mode: str = None, pipeline: dict = None, creds: dict = None,
 # One dict under "ui_look", so a new option is one default here and nothing
 # else; an unknown or broken value falls back to its default, never an error.
 UI_LOOK_DEFAULTS = {
+    "tv_layout": False,
+    "tv_accent": False,
+    "orb": "brain",
+    "hybrid": True,          # blue plasma preset, preserves the personal HUD and accent
     "panels": "hud",        # hud | classic
     "motion": "full",       # full | calm | off
-    "backdrop": "grid",     # grid | hex | stars | plain
+    "backdrop": "grid",     # grid | hex | stars | plain | black
     "glow": 70,             # 0-100
     "glass": 55,            # 0-100: how solid the panels are
     "parallax": True,
@@ -688,8 +694,9 @@ UI_LOOK_DEFAULTS = {
     "modules": {"systems": True, "windows": True, "network": True,
                 "status": True, "tasks": True},
 }
-_UI_LOOK_CHOICES = {"panels": ("hud", "classic"), "motion": ("full", "calm", "off"),
-                    "backdrop": ("grid", "hex", "stars", "plain")}
+_UI_LOOK_CHOICES = {"orb": ("brain", "vortice", "plasma"),
+                    "panels": ("hud", "classic"), "motion": ("full", "calm", "off"),
+                    "backdrop": ("grid", "hex", "stars", "plain", "black")}
 
 
 def get_ui_look() -> dict:

@@ -474,8 +474,10 @@ class HoloAvatar:
         """Cached ramp of opaque surface brushes from `bg` to `primary`."""
         key = (bg.rgb(), primary.rgb())
         if self._lut_key != key:
-            self._lut_cache = [QBrush(_blend(bg, primary, 255.0 * (i + 0.5) / _LUT_N))
-                               for i in range(_LUT_N)]
+            def tone(k):
+                base = _blend(bg, primary, 255.0 * min(1.0, k * 1.35))
+                return _blend(base, QColor(225, 250, 255), 255.0 * max(0.0, k - 0.55) * 1.5)
+            self._lut_cache = [QBrush(tone((i + 0.5) / _LUT_N)) for i in range(_LUT_N)]
             self._lut_key = key
         return self._lut_cache
 

@@ -242,7 +242,7 @@ class PipelineEngine:
         return self._history[cut:]
 
     # ── the four methods main.py calls ───────────────────────────────────────
-    async def send_realtime_input(self, *, audio) -> None:
+    async def send_realtime_input(self, *, audio=None, audio_stream_end=False) -> None:
         """Microphone PCM. Buffered until the turn ends; recognised then.
 
         Nothing is sent anywhere while the user is still speaking. With no STT
@@ -251,11 +251,20 @@ class PipelineEngine:
         """
         if self._stt is None or self._closed:
             return
+        if audio_stream_end:
+            self._reset_vad()
+            await self.flush_microphone()
+            return
         data = _pcm_of(audio)
         if not data:
             return
         self._mic.append(data)
         self._mic_bytes += len(data)
+        from . import audio as _a
+        if self._mic_bytes >= int(_a.MIC_RATE * _VAD_MAX_TURN_S) * _a.SAMPLE_WIDTH:
+            self._reset_vad()
+            await self.flush_microphone()
+            return
         if self.auto_turn:
             await self._watch_for_turn_end(data)
 
@@ -299,8 +308,7 @@ class PipelineEngine:
             return
 
         self._vad_quiet_ms += ms
-        max_bytes = int(_a.MIC_RATE * _VAD_MAX_TURN_S) * _a.SAMPLE_WIDTH
-        if self._vad_quiet_ms >= _VAD_SILENCE_MS or self._mic_bytes >= max_bytes:
+        if self._vad_quiet_ms >= _VAD_SILENCE_MS:
             self._reset_vad()
             await self.flush_microphone()
 
@@ -412,6 +420,7 @@ class PipelineEngine:
         """
         if self._gen and not self._gen.done():
             self._gen.cancel()
+            self._queue.put_nowait(Msg.turn_end())
 
     # ── generation ───────────────────────────────────────────────────────────
     def _queue_generation(self) -> None:
@@ -609,7 +618,13 @@ class PipelineEngine:
         if language and _accepts_language(self._tts):
             kwargs["language"] = language
         try:
-            async for pcm in self._tts.speak(text, **kwargs):
+            stream = aiter(self._tts.speak(text, **kwargs))
+            while True:
+                try:
+                    async with asyncio.timeout(30):
+                        pcm = await anext(stream)
+                except StopAsyncIteration:
+                    break
                 if pcm:
                     if first is None:
                         first = time.monotonic() - t0
@@ -767,7 +782,8 @@ class PipelineEngine:
         self._timing = {"heard_s": _a.duration_s(pcm, sample_rate)}
         t0 = time.monotonic()
         try:
-            text = (await self._stt.transcribe(pcm, sample_rate)).strip()
+            async with asyncio.timeout(45):
+                text = (await self._stt.transcribe(pcm, sample_rate)).strip()
         except Exception as e:
             self._report("speech recognition", self._stt, e)
             return ""

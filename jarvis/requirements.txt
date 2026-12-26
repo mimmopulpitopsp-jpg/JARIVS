@@ -1,0 +1,12 @@
+# Il core usa SOLO la libreria standard (Python >= 3.11).
+# Dipendenze opzionali, richieste solo dai plugin che le usano:
+pypdf>=4.0          # plugin documents (lettura PDF)
+python-docx>=1.1    # plugin documents (lettura Word)
+pyttsx3>=2.90       # plugin voice (TTS locale offline)
+SpeechRecognition>=3.10  # plugin voice (STT da microfono)
+PyAudio>=0.2.14     # plugin voice (microfono)
+mss>=9.0            # plugin computer_control (screenshot)
+pyautogui>=0.9      # plugin window_control
+PyGetWindow>=0.0.9  # plugin window_control (Windows)
+playwright>=1.45    # plugin browser_automation (poi: playwright install chromium)
+cryptography>=42      # Alexa: verifica firma richieste Amazon

@@ -33,7 +33,7 @@ from PyQt6.QtCore import QLineF, QPointF, QRectF, Qt
 from PyQt6.QtGui import (QBrush, QColor, QFont, QLinearGradient, QPainter, QPen, QPixmap,
                          QRadialGradient)
 
-_DISPLAY = ["Bahnschrift", "Segoe UI", "SF Pro Display", "Helvetica Neue",
+_DISPLAY = ["Outfit", "Bahnschrift", "Segoe UI", "SF Pro Display", "Helvetica Neue",
             "Noto Sans", "DejaVu Sans"]
 
 _PITCH = math.radians(17.0)     # the camera looks down at the platform

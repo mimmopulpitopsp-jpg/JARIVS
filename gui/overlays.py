@@ -40,7 +40,7 @@ from gui.theme import (
     qcol,
 )
 
-from gui.style import hud_font, scroll_css
+from gui.style import hud_font, mono_font, scroll_css, px_font
 
 
 class SetupOverlay(QWidget):
@@ -286,7 +286,7 @@ class CustomizeOverlay(QWidget):
     """Floating overlay — change assistant name, user name, UI colour and voice."""
 
     saved = pyqtSignal(str, str, str, str)   # assistant_name, user_name, ui_color, voice
-    _OW, _OH = 400, 588
+    _OW, _OH = 490, 588
 
     def __init__(self, assistant_name="JARVIS", user_name="",
                  ui_color=DEFAULT_UI_COLOR, voice="", parent=None):
@@ -542,8 +542,30 @@ class PluginManagerOverlay(QWidget):
         rl = QVBoxLayout(rows)
         rl.setContentsMargins(0, 0, 8, 0)
         rl.setSpacing(6)
+        search = QLineEdit()
+        search.setPlaceholderText("Cerca per nome, categoria o funzione")
+        search.setClearButtonEnabled(True)
+        search.setFont(hud_font(8))
+        search.setStyleSheet(f"color: {C.TEXT}; border: 1px solid {C.BORDER}; padding: 6px;")
+        lay.addWidget(search)
+        entries = []
         for p in plugins:
-            rl.addLayout(self._build_row(p))
+            row = self._build_row(p)
+            rl.addLayout(row)
+            entries.append((row, " ".join(str(p.get(k) or "") for k in
+                                          ("name", "category", "description", "file")).casefold()))
+
+        def filter_rows(text):
+            terms = text.casefold().split()
+            shown = 0
+            for row, keywords in entries:
+                visible = all(word in keywords for word in terms)
+                shown += visible
+                for i in range(row.count()):
+                    row.itemAt(i).widget().setVisible(visible)
+            hdr.setText(f"PLUGIN MANAGER   {shown} / {len(entries)}")
+        search.textChanged.connect(filter_rows)
+        filter_rows("")
         rl.addStretch()
         sc = QScrollArea()
         sc.setWidget(rows)
@@ -586,6 +608,15 @@ class PluginManagerOverlay(QWidget):
         lbl.setToolTip(p["description"] if p["valid"] else p["error"])
         lbl.setWordWrap(False)
         row.addWidget(lbl, stretch=1)
+
+        if p.get("call_count"):
+            status = "ATTIVO" if p.get("active_calls") else ("ERRORE" if p.get("last_error")
+                      else f"{p.get('last_duration_ms', 0)} ms")
+            metric = QLabel(status)
+            metric.setFont(mono_font(7))
+            metric.setStyleSheet(f"color: {C.RED if status == 'ERRORE' else C.PRI};")
+            metric.setToolTip(f"{p['call_count']} chiamate · {p.get('error_count', 0)} errori")
+            row.addWidget(metric)
 
         btn = QPushButton()
         btn.setFixedSize(72, 24)
@@ -782,7 +813,7 @@ class AudioDeviceOverlay(_HudOverlay):
     def __init__(self, parent=None):
         super().__init__(parent)
         from core.audio_devices import list_devices, DEFAULT_LABEL
-        from memory.config_manager import get_input_device, get_output_device
+        from memory.config_manager import get_input_device, get_output_device, get_turn_tuning
 
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
@@ -836,7 +867,9 @@ class AudioDeviceOverlay(_HudOverlay):
             # startup, so opening this panel never blocks the Qt thread on the
             # host audio API.
             box.addItem(DEFAULT_LABEL, "")
-            for name in list_devices(kind):
+            # Enumerate again when this panel opens: a TV or HDMI receiver
+            # can be connected after JARVIS has already started.
+            for name in list_devices(kind, refresh=True):
                 box.addItem(name, name)
             idx = box.findData(current) if current else 0
             box.setCurrentIndex(idx if idx >= 0 else 0)
@@ -904,6 +937,19 @@ class AudioDeviceOverlay(_HudOverlay):
 
         self._in_box  = _row("MICROPHONE — what JARVIS hears you with",
                              "input", get_input_device())
+        timing = get_turn_tuning()
+        current_pause = timing["silence_ms"] if timing["enabled"] else 0
+        self._pause = QComboBox()
+        self._pause.setFont(hud_font(9))
+        self._pause.setStyleSheet(_combo_css)
+        self._pause.setFixedHeight(30)
+        for caption, ms in (("Automatica", 0), ("Breve", 460), ("Bilanciata", 550),
+                            ("Naturale", 760), ("Lunga", 1100)):
+            self._pause.addItem(f"Pausa tra le parole · {caption}" + (f" ({ms} ms)" if ms else ""), ms)
+        if self._pause.findData(current_pause) < 0:
+            self._pause.addItem(f"Pausa tra le parole · {current_pause} ms", current_pause)
+        self._pause.setCurrentIndex(self._pause.findData(current_pause))
+        lay.addWidget(self._pause)
         lay.addSpacing(4)
         self._out_box = _row("SPEAKERS — what JARVIS talks through",
                              "output", get_output_device())
@@ -962,7 +1008,7 @@ class AudioDeviceOverlay(_HudOverlay):
             self._out_box.currentIndexChanged.connect(
                 lambda _i: self._volume_follows_device())
 
-        note = QLabel("Applying reconnects the session. Your conversation is kept.")
+        note = self._device_note = QLabel("Applying reconnects the session. Your conversation is kept.")
         note.setWordWrap(True)
         note.setFont(hud_font(7))
         note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
@@ -982,6 +1028,15 @@ class AudioDeviceOverlay(_HudOverlay):
         ok.clicked.connect(self._apply)
         row.addWidget(ok)
 
+        if sys.platform=="win32":
+            echo = QPushButton("ECHO DOT")
+            echo.setFixedHeight(32)
+            echo.setFont(hud_font(9, QFont.Weight.Bold))
+            echo.setStyleSheet(_test_css)
+            echo.setToolTip("Seleziona Echo come uscita o apri le impostazioni Bluetooth di Windows")
+            echo.clicked.connect(self._select_echo)
+            row.addWidget(echo)
+
         cancel = QPushButton("CLOSE")
         cancel.setFixedHeight(32)
         cancel.setFont(hud_font(9))
@@ -994,6 +1049,24 @@ class AudioDeviceOverlay(_HudOverlay):
         cancel.clicked.connect(self.hide)
         row.addWidget(cancel)
         lay.addLayout(row)
+
+    def _select_echo(self):
+        import re
+        from PyQt6.QtCore import QUrl
+        from PyQt6.QtGui import QDesktopServices
+        box = self._out_box
+        matches = [i for i in range(1,box.count())
+                   if re.search(r"\becho(?:\b|dot)",box.itemText(i),re.I)
+                   and not re.search(r"not connected|hands.free|vivavoce|echo cancel",box.itemText(i),re.I)]
+        if len(matches)==1:
+            box.setCurrentIndex(matches[0])
+            self._device_note.setText("Echo selezionato. Usa TEST, poi APPLY. Il microfono resta quello del PC.")
+        elif matches:
+            self._device_note.setText("Scegli il tuo Echo tra le uscite, poi usa TEST e APPLY.")
+            box.showPopup()
+        else:
+            self._device_note.setText("Di’ «Alexa, associa Bluetooth». Aggiungi Echo in Windows e riapri JARVIS.")
+            QDesktopServices.openUrl(QUrl("ms-settings:bluetooth"))
 
     def _apply_volume(self):
         """Set the system output volume from the slider, off the Qt thread.
@@ -1053,7 +1126,7 @@ class AudioDeviceOverlay(_HudOverlay):
         self._active = (button, label, meter)
         button.setEnabled(False)
         label.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
-        label.setText("Speak now…" if kind == "input" else "Playing a tone…")
+        label.setText("Pronuncia una frase per tre secondi…" if kind == "input" else "Playing a tone…")
         if meter is not None and kind == "input":
             meter.setValue(0)
             meter.show()
@@ -1065,7 +1138,7 @@ class AudioDeviceOverlay(_HudOverlay):
                     res = audio_devices.measure_input(
                         name,
                         on_level=lambda f: self._level_seen.emit(int(f * 100)))
-                    text = f"peak {res['peak']}  —  {res['verdict']}"
+                    text = f"Picco {res['peak']}  ·  {res['verdict']}"
                 else:
                     res = audio_devices.play_tone(name)
                     text = res["verdict"]
@@ -1097,11 +1170,16 @@ class AudioDeviceOverlay(_HudOverlay):
     def _apply(self):
         from memory.config_manager import (
             get_input_device, get_output_device,
-            save_input_device, save_output_device,
+            save_input_device, save_output_device, get_turn_tuning, save_turn_tuning,
         )
         new_in  = self._in_box.currentData()  or ""
         new_out = self._out_box.currentData() or ""
         changed = (new_in != get_input_device()) or (new_out != get_output_device())
+        timing = get_turn_tuning()
+        pause = self._pause.currentData()
+        if pause != (timing["silence_ms"] if timing["enabled"] else 0):
+            save_turn_tuning({"enabled": True, "silence_ms": pause} if pause else {"enabled": False})
+            changed = True
         save_input_device(new_in)
         save_output_device(new_out)
         self.hide()
@@ -1126,11 +1204,12 @@ class MemoryOverlay(_HudOverlay):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
             MemoryOverlay {{
-                background: rgba(0, 6, 10, 246);
-                border: 1px solid {C.BORDER_B};
-                border-radius: 0px;
+                background: rgba(12, 15, 18, 253);
+                border: 1px solid {C.BORDER_A};
+                border-radius: 22px;
             }}
         """)
+        self.setProperty("glass", True)
         self.setFixedWidth(self._OW)
 
         self._lay = QVBoxLayout(self)
@@ -1206,8 +1285,8 @@ class MemoryOverlay(_HudOverlay):
 
         from memory.memory_manager import all_entries_for_ui
 
-        hdr = QLabel("🧠  WHAT JARVIS REMEMBERS")
-        hdr.setFont(hud_font(12, QFont.Weight.Bold))
+        hdr = QLabel("Memoria di JARVIS")
+        hdr.setFont(px_font(19, QFont.Weight.DemiBold))
         hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
         self._lay.addWidget(hdr)
 
@@ -1217,61 +1296,63 @@ class MemoryOverlay(_HudOverlay):
 
         rows = all_entries_for_ui()
 
-        cap = QLabel(f"{len(rows)} stored facts — newest first. "
-                     f"Nothing here is sent anywhere; it lives in "
-                     f"memory/long_term.json on this machine.")
-        cap.setWordWrap(True)
-        cap.setFont(hud_font(7))
-        cap.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        cap = QLabel(f"{len(rows)} elementi sul dispositivo   ·   Più recenti in alto")
+        cap.setFont(px_font(13))
+        cap.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent; padding-bottom:6px;")
         self._lay.addWidget(cap)
 
         if not rows:
-            empty = QLabel("Nothing stored yet.")
+            empty = QLabel("Nessun ricordo salvato.")
             empty.setFont(hud_font(9))
             empty.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
             self._lay.addWidget(empty)
         else:
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
-            scroll.setFixedHeight(min(420, 34 * len(rows) + 10))
-            scroll.setStyleSheet(
-                f"QScrollArea {{ border: 1px solid {C.BORDER}; border-radius: 3px; "
-                f"background: transparent; }}"
-            )
+            scroll.setFixedHeight(min(410, 66 * len(rows) + 12))
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            scroll.setStyleSheet("QScrollArea {border:0; background:transparent}" + scroll_css())
             inner = QWidget()
+            inner.setStyleSheet("background:transparent")
             ilay  = QVBoxLayout(inner)
             ilay.setContentsMargins(6, 6, 6, 6)
             ilay.setSpacing(3)
 
             for r in rows:
-                line = QHBoxLayout(); line.setSpacing(6)
-                txt = QLabel(f"<b>{r['key'].replace('_', ' ')}</b> "
-                             f"<span style='color:{C.TEXT_MED}'>— {r['value']}</span>")
+                line = QHBoxLayout()
+                line.setContentsMargins(12, 10, 10, 10)
+                info = QVBoxLayout()
+                info.setSpacing(3)
+                meta = QLabel(f"{r['key'].replace('_', ' ')}    ·    {r['updated'] or '—'}")
+                meta.setTextFormat(Qt.TextFormat.PlainText)
+                meta.setWordWrap(True)
+                meta.setFont(px_font(12, QFont.Weight.Medium))
+                meta.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent")
+                info.addWidget(meta)
+                txt = QLabel(str(r['value']))
+                txt.setTextFormat(Qt.TextFormat.PlainText)
                 txt.setWordWrap(True)
-                txt.setFont(hud_font(8))
-                txt.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
-                line.addWidget(txt, 1)
-
-                meta = QLabel(f"{r['category'][:4]} · {r['updated'] or '—'}")
-                meta.setFont(hud_font(7))
-                meta.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
-                line.addWidget(meta)
-
-                rm = QPushButton("✕")
-                rm.setFixedSize(20, 20)
-                rm.setFont(hud_font(8, QFont.Weight.Bold))
+                txt.setMinimumWidth(0)
+                txt.setFont(px_font(14))
+                txt.setStyleSheet(f"color:{C.TEXT}; background:transparent")
+                info.addWidget(txt)
+                line.addLayout(info, 1)
+                rm = QPushButton("×")
+                rm.setFixedSize(28, 28)
+                rm.setFont(px_font(17))
                 rm.setCursor(Qt.CursorShape.PointingHandCursor)
-                rm.setToolTip("Forget this")
+                rm.setToolTip("Dimentica questo elemento")
                 rm.setStyleSheet(f"""
-                    QPushButton {{ background: transparent; color: {C.TEXT_DIM};
-                        border: 1px solid {C.BORDER}; border-radius: 3px; }}
-                    QPushButton:hover {{ color: {C.RED}; border-color: {C.RED}; }}
+                    QPushButton {{ background:transparent; color:{C.TEXT_MED}; border:none; border-radius:12px }}
+                    QPushButton:hover {{ color:{C.RED}; background:{C.PANEL} }}
                 """)
                 rm.clicked.connect(
                     lambda _=False, c=r["category"], k=r["key"]: self._forget(c, k))
                 line.addWidget(rm)
 
                 holder = QWidget()
+                holder.setObjectName("memoryRow")
+                holder.setStyleSheet("QWidget#memoryRow {background:rgba(255,255,255,12);border-radius:12px}")
                 holder.setLayout(line)
                 ilay.addWidget(holder)
 
@@ -1279,7 +1360,7 @@ class MemoryOverlay(_HudOverlay):
             scroll.setWidget(inner)
             self._lay.addWidget(scroll)
 
-        close = QPushButton("CLOSE")
+        close = QPushButton("Chiudi")
         close.setFixedHeight(30)
         close.setFont(hud_font(9))
         close.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1679,170 +1760,128 @@ class PluginSettingsOverlay(QWidget):
 
 
 class RemoteKeyOverlay(QWidget):
-    """Floating overlay — QR code for instant phone pairing + manual key fallback."""
-
+    """Offline pairing for installations without a Home configuration."""
     closed = pyqtSignal()
+    code_ready = pyqtSignal(str, str)
+    _OW, _OH = 480, 395
 
-    _OW, _OH = 400, 465
-
-    def __init__(self, url: str, key: str, auto_login_url: str = "",
-                 manual_url: str = "", expiry_secs: int = 600, parent=None,
-                 bind_error: str = ""):
+    def __init__(self, url, key="", auto_login_url="", manual_url="", parent=None,
+                 bind_error="", disconnect_callback=None, retry_callback=None, issue_code=None):
         super().__init__(parent)
+        from gui.sheets import controls, heading, button, label
+        self.setProperty("glass", True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            RemoteKeyOverlay {{
-                background: rgba(0, 4, 12, 0.95);
-                border: 1px solid {C.BORDER_B};
-                border-radius: 14px;
-            }}
+        self.setStyleSheet(controls()+f"""
+            RemoteKeyOverlay {{ background:{C.PANEL};border:1px solid {C.BORDER_B};border-radius:22px }}
         """)
-        self._expiry          = time.time() + expiry_secs
-        self._on_new_key      = None
-        self._auto_login_url  = auto_login_url
-        self._manual_url      = manual_url or url
-
+        self._on_disconnect = disconnect_callback
+        self._manual_url = url or manual_url
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 16, 24, 16)
-        lay.setSpacing(5)
-
-        def _lbl(txt, fs=9, bold=False, color=C.PRI,
-                 align=Qt.AlignmentFlag.AlignCenter):
-            w = QLabel(txt)
-            w.setAlignment(align)
-            w.setFont(hud_font(fs,
-                            QFont.Weight.Bold if bold else QFont.Weight.Normal))
-            w.setStyleSheet(f"color: {color}; background: transparent;")
-            w.setWordWrap(True)
-            return w
-
-        lay.addWidget(_lbl("◈  REMOTE ACCESS", 12, True))
-        sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet(f"color: {C.BORDER}; margin: 1px 0;")
-        lay.addWidget(sep)
-
-        # ── QR code ───────────────────────────────────────────────────────────
+        lay.setContentsMargins(25,20,25,20)
+        lay.setSpacing(11)
+        lay.addLayout(heading("Remote", "phone", self._do_close))
+        self._status = label("Dashboard e telecomando", 12, C.GREEN, True)
+        lay.addWidget(self._status)
+        self._intro = label("", 13, C.TEXT_MED)
+        self._intro.setWordWrap(True)
+        self._disconnect_btn = button("Revoca", "danger")
+        self._disconnect_btn.setToolTip("Revoca il controllo PC e le notifiche cloud")
+        self._disconnect_btn.clicked.connect(self._disconnect_clients)
+        self._disconnect_btn.setVisible(bool(url))
+        if bind_error and not url:
+            self._status.setText("Telecomando locale non raggiungibile")
+            self._status.setStyleSheet(f"color:{C.AMB}")
+            self._intro.setText(bind_error)
+            retry = button("Riprova", "primary")
+            if retry_callback:
+                retry.clicked.connect(retry_callback)
+            lay.addWidget(retry)
+        self._url_lbl = label(self._manual_url, 16, C.WHITE, True)
+        self._url_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._url_lbl.setWordWrap(True)
+        lay.addWidget(self._url_lbl)
+        self._ip = label("Telecomando Wi-Fi  ·  Mouse, schermo e audio", 12, C.TEXT_DIM)
+        self._ip.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lay.addWidget(self._ip)
+        self._intro.setText(bind_error or "Collega il telefono sulla rete locale con il QR.")
+        lay.addWidget(self._intro)
         self._qr_label = QLabel()
         self._qr_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._qr_label.setFixedSize(176, 176)
-        self._qr_label.setStyleSheet(
-            "background: white; border-radius: 10px; padding: 4px;"
-        )
-        qr_row = QHBoxLayout()
-        qr_row.addStretch()
-        qr_row.addWidget(self._qr_label)
-        qr_row.addStretch()
-        lay.addLayout(qr_row)
+        self._qr_label.setFixedSize(162,162)
+        self._qr_label.setStyleSheet("background:white;border-radius:12px")
+        self._qr_label.hide()
+        alt = QHBoxLayout()
+        alt.setSpacing(18)
+        alt.addWidget(self._qr_label)
+        self._issue = issue_code
+        self._code = label("", 13, C.TEXT, True)
+        self._code.setWordWrap(True)
+        self._code.hide()
+        self.code_ready.connect(self.show_code)
+        self._expiry = QTimer(self)
+        self._expiry.setSingleShot(True)
+        self._expiry.timeout.connect(self.reset_code)
+        alt.addWidget(self._code)
+        lay.addLayout(alt)
+        lay.addStretch()
+        actions = QHBoxLayout()
+        actions.addWidget(self._disconnect_btn)
+        actions.addStretch()
+        self._toggle = button("QR")
+        self._toggle.clicked.connect(lambda: self.request_code("qr"))
+        actions.addWidget(self._toggle)
+        self._toggle.setVisible(bool(url))
+        self._ip.setVisible(bool(url))
+        self._url_lbl.setVisible(bool(url))
+        lay.addLayout(actions)
 
-        self._update_qr(auto_login_url)
+    def toggle_qr(self, show):
+        self._qr_label.setVisible(show)
+        self._code.setVisible(show)
+        for w in (self._intro, self._status):
+            w.setVisible(not show)
+        for w in (self._url_lbl, self._ip):
+            w.setVisible(not show and bool(self._manual_url))
+        self._toggle.setVisible(show or bool(self._manual_url))
+        self._toggle.setText("Indietro" if show else "QR")
 
-        lay.addWidget(_lbl("Scan with phone camera to connect instantly", 8, color=C.TEXT_DIM))
+    def request_code(self, mode):
+        if not self._qr_label.isHidden():
+            self.toggle_qr(False)
+            if mode=="qr":
+                return
+        self._status.setText("Preparazione del QR…")
+        issue = self._issue
+        self._toggle.setEnabled(False)
 
-        # THE ONE FAILURE THAT LOOKS LIKE THE SERVER BEING OFF.
-        #
-        # Windows writes a BLOCK rule for an executable when its "Allow access?"
-        # prompt is dismissed, and a block overrides every allow rule there is —
-        # including the port rule this app carefully creates. The phone then
-        # reports "refused to connect" while the server is running perfectly.
-        #
-        # It is invisible from the HUD, which is where the person scanning the
-        # QR code is looking, and it is per-EXECUTABLE: the shortcut runs
-        # pythonw.exe while an editor runs python.exe, so it can block one launch
-        # method and not the other on the same machine. That difference is
-        # unguessable without being told, so it is said here.
-        # Whatever is stopping this from working, say it HERE — beside the QR
-        # code, where the person about to scan it is looking. A dashboard that
-        # cannot be reached and does not explain why is the single most
-        # frustrating failure this app has.
-        if bind_error:
-            lay.addWidget(_lbl("⚠  " + bind_error, 8, color="#f4b942"))
+        def generate():
+            try:
+                value = issue(code=True)
+            except Exception:
+                value = ""
+            try:
+                self.code_ready.emit(mode, value)
+            except RuntimeError:
+                pass
+        threading.Thread(target=generate, daemon=True, name="phone-link").start()
 
-        try:
-            from dashboard.server import blocking_firewall_rules
-            _blocked = blocking_firewall_rules()
-        except Exception:
-            _blocked = []
-        if _blocked:
-            warn = _lbl(
-                "⚠  Windows is blocking incoming connections to this copy of "
-                "Python, so your phone cannot reach this page. Restart JARVIS "
-                "and accept the Windows prompt, or remove the rules named "
-                + ", ".join(sorted({n for n, _ in _blocked}))
-                + " under Windows Defender Firewall → Inbound Rules.",
-                8, color="#f4b942")
-            lay.addWidget(warn)
+    def show_code(self, mode, value):
+        from core import inputlock
+        self._toggle.setEnabled(True)
+        if not value or inputlock.held() or not self.isVisible():
+            self._status.setText("QR non disponibile. Riprova.")
+            return
+        self._update_qr(self._manual_url+"/#pair="+value)
+        self._code.setText("Controllo PC\n"+value[:4]+" "+value[4:]+"\nValido 10 minuti")
+        self.toggle_qr(True)
+        self._expiry.start(599000)
 
-        sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.HLine)
-        sep2.setStyleSheet(f"color: {C.BORDER}; margin: 1px 0;")
-        lay.addWidget(sep2)
-
-        lay.addWidget(_lbl("Or enter manually:", 7, color=C.TEXT_DIM,
-                           align=Qt.AlignmentFlag.AlignLeft))
-
-        self._url_lbl = QLabel(self._manual_url)
-        self._url_lbl.setFont(hud_font(8))
-        self._url_lbl.setStyleSheet(f"color: {C.PRI_DIM}; background: transparent;")
-        self._url_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._url_lbl.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse)
-        lay.addWidget(self._url_lbl)
-
-        self._key_lbl = QLabel(key)
-        self._key_lbl.setFont(hud_font(28, QFont.Weight.Bold))
-        self._key_lbl.setStyleSheet(f"""
-            color: {C.ACC};
-            background: {C.PANEL2};
-            border: 1px solid {C.BORDER_B};
-            border-radius: 8px;
-            padding: 6px 4px;
-            letter-spacing: 10px;
-        """)
-        self._key_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(self._key_lbl)
-
-        self._timer_lbl = QLabel()
-        self._timer_lbl.setFont(hud_font(8))
-        self._timer_lbl.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-        self._timer_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(self._timer_lbl)
-
-        btn_row = QHBoxLayout(); btn_row.setSpacing(8)
-        new_btn = QPushButton("NEW KEY")
-        new_btn.setFixedHeight(32)
-        new_btn.setFont(hud_font(8, QFont.Weight.Bold))
-        new_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        new_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {C.PANEL}; color: {C.PRI};
-                border: 1px solid {C.PRI_DIM}; border-radius: 5px;
-            }}
-            QPushButton:hover {{ background: {C.PRI_GHO}; border: 1px solid {C.PRI}; }}
-        """)
-        new_btn.clicked.connect(self._refresh_key)
-        btn_row.addWidget(new_btn)
-
-        close_btn = QPushButton("DISMISS")
-        close_btn.setFixedHeight(32)
-        close_btn.setFont(hud_font(8, QFont.Weight.Bold))
-        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        close_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {C.TEXT_MED};
-                border: 1px solid {C.BORDER}; border-radius: 5px;
-            }}
-            QPushButton:hover {{ color: {C.TEXT}; border: 1px solid {C.BORDER_B}; }}
-        """)
-        close_btn.clicked.connect(self._do_close)
-        btn_row.addWidget(close_btn)
-        lay.addLayout(btn_row)
-
-        self._ctimer = QTimer(self)
-        self._ctimer.timeout.connect(self._tick)
-        self._ctimer.start(1000)
-        self._tick()
-
-    def set_new_key_callback(self, fn) -> None:
-        self._on_new_key = fn
+    def reset_code(self):
+        self._expiry.stop()
+        self._code.clear()
+        self._qr_label.clear()
+        self.toggle_qr(False)
+        self._status.setText("Telecomando locale")
 
     def _update_qr(self, url: str) -> None:
         if not url:
@@ -1852,7 +1891,7 @@ class RemoteKeyOverlay(QWidget):
             import qrcode as _qrmod
             from io import BytesIO
             qr = _qrmod.QRCode(
-                box_size=5, border=2,
+                box_size=5, border=4,
                 error_correction=_qrmod.constants.ERROR_CORRECT_M,
             )
             qr.add_data(url)
@@ -1863,7 +1902,7 @@ class RemoteKeyOverlay(QWidget):
             px = QPixmap()
             px.loadFromData(buf.getvalue())
             self._qr_label.setPixmap(
-                px.scaled(170, 170,
+                px.scaled(156, 156,
                           Qt.AspectRatioMode.KeepAspectRatio,
                           Qt.TransformationMode.SmoothTransformation)
             )
@@ -1880,86 +1919,22 @@ class RemoteKeyOverlay(QWidget):
                 f"color: {C.PRI}; background: white; border-radius: 10px; padding: 4px;"
             )
 
-    def _tick(self):
-        remaining = max(0, int(self._expiry - time.time()))
-        m, s = divmod(remaining, 60)
-        self._timer_lbl.setText(f"Key expires in  {m:02d}:{s:02d}")
-        if remaining == 0:
-            self._do_close()
+    def mark_connected(self):
+        if not hasattr(self, "_toggle"):
+            return
+        self.reset_code()
+        self._status.setText("Telefono autorizzato")
+        self._intro.setText("Salva la pagina sul telefono. Per ricevere gli avvisi, apri la campanella e attiva le notifiche.")
+        self._disconnect_btn.show()
 
-    def mark_connected(self) -> None:
-        """Call from any thread when a phone successfully connects."""
-        self._ctimer.stop()
-        self._key_lbl.setText("CONNECTED")
-        self._key_lbl.setStyleSheet(f"""
-            color: {C.GREEN};
-            background: rgba(34,197,94,0.08);
-            border: 2px solid rgba(34,197,94,0.4);
-            border-radius: 8px;
-            padding: 6px 4px;
-            letter-spacing: 4px;
-        """)
-        self._qr_label.setText("✓")
-        self._qr_label.setFont(hud_font(54, QFont.Weight.Bold))
-        self._qr_label.setStyleSheet(
-            "color: #00ff88; background: #001a0d; border-radius: 10px;"
-        )
-        self._timer_lbl.setText("Phone connected — JARVIS ready")
-        self._timer_lbl.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
-
-    def _refresh_key(self):
-        if self._on_new_key:
-            result = self._on_new_key()
-            if result:
-                url    = result[0]
-                key    = result[1]
-                auto   = result[2] if len(result) >= 3 else ""
-                manual = result[3] if len(result) >= 4 else url
-                self._manual_url     = manual or url
-                self._url_lbl.setText(self._manual_url)
-                self._key_lbl.setText(key)
-                self._auto_login_url = auto
-                self._update_qr(auto or url)
-                self._expiry = time.time() + 600
-                self._key_lbl.setStyleSheet(f"""
-                    color: {C.ACC};
-                    background: {C.PANEL2};
-                    border: 1px solid {C.BORDER_B};
-                    border-radius: 8px;
-                    padding: 6px 4px;
-                    letter-spacing: 10px;
-                """)
-                self._timer_lbl.setStyleSheet(
-                    f"color: {C.TEXT_MED}; background: transparent;"
-                )
-                self._ctimer.start(1000)
-                self._tick()
+    def _disconnect_clients(self):
+        if self._on_disconnect and self._on_disconnect():
+            self._disconnect_btn.hide()
+            self.reset_code()
+            self._status.setText("Revoca richiesta")
+            self._intro.setText("Puoi verificare la disconnessione nel registro di Jarvis.")
 
     def _do_close(self):
-        self._ctimer.stop()
         self.hide()
         self.closed.emit()
-
-
-# ── Mark 58: every pop-up wears the HUD frame (gui/widgets.FrameDecor) ───────
-from gui.widgets import FrameDecor as _FrameDecor  # noqa: E402
-
-
-def _framed(cls):
-    """Give every new instance of `cls` the HUD frame, after its own setup."""
-    original = cls.__init__
-
-    def __init__(self, *args, **kwargs):
-        original(self, *args, **kwargs)
-        try:
-            _FrameDecor(self)
-        except Exception as e:                         # cosmetic: never fatal
-            print(f"[HUD] frame not added to {cls.__name__}: {e}")
-    __init__.__wrapped__ = original
-    cls.__init__ = __init__
-    return cls
-
-
-for _cls in (SetupOverlay, CustomizeOverlay, PluginManagerOverlay, ConfirmBanner,
-             AudioDeviceOverlay, MemoryOverlay, PluginSettingsOverlay, RemoteKeyOverlay):
-    _framed(_cls)
+        self.deleteLater()

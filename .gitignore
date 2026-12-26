@@ -7,8 +7,24 @@
 # ── Secrets. Committing any of these publishes them. ──────────────────────────
 # User-specific keys and linked sessions.
 config/api_keys.json
+data/alerts.sqlite3*
+data/remote_key
+data/phones/
+Jarvis-TV.zip
 config/certs/
 config/whatsapp_web/
+config/gmail_oauth_client.json
+config/jarvis_integrations.env
+memory/tasks/
+memory/openskydive_benchmark.json*
+memory/development_diagnostics.json*
+.jarvis_backup/
+memory/security_audit.jsonl
+memory/config_backups/
+memory/smart_home_state.json
+# The remote gateway config contains password hashes and a shared secret.
+remote/remote_config.json
+remote/.sessions.json
 # Google OAuth tokens and client secrets.
 **/token*.json
 **/client_secret*.json
@@ -54,3 +70,12 @@ downloads/
 screenshots/
 
 reports/planet_watch/tiles/
+config/agenda_private.json
+.wrangler/
+/agenda-worker/public/pc/
+/memory/startup_intro.flac
+/memory/body_runs.json
+/plugins/_holo/workouts.json
+/data/notch/
+/data/speakers.json*
+/data/alerts.sqlite3*

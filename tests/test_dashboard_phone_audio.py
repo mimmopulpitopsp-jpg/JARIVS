@@ -57,3 +57,36 @@ class DashboardPhoneAudioHandshakeTests(unittest.IsolatedAsyncioTestCase):
             _PHONE_AUDIO_FLUSH,
         )
         self.assertTrue(self.dashboard._phone_audio_out_queue.empty())
+
+    async def test_disconnect_revokes_keys_clears_queues_and_closes_sockets(self):
+        websocket = _FakeWebSocket()
+        self.dashboard._tokens["active"] = time.time()
+        self.dashboard._token_keys["active"] = "session-key"
+        self.dashboard._aes_cache["session-key"] = b"secret"
+        self.dashboard._pending_keys["12345678"] = time.time() + 60
+        self.dashboard._device_sessions["device"] = {"session_key": "session-key"}
+        self.dashboard._active_websockets.add(websocket)
+        self.dashboard._clients.add(websocket)
+        self.dashboard._phone_audio_websocket = websocket
+        self.dashboard._command_queue.put_nowait("queued command")
+        self.dashboard._phone_audio_queue.put_nowait({"data": b"audio"})
+        self.dashboard._phone_audio_out_queue.put_nowait(b"audio")
+        self.dashboard._phone_audio_active = True
+
+        count = await self.dashboard.disconnect_clients()
+
+        self.assertEqual(count, 1)
+        self.assertEqual(websocket.close_code, 4001)
+        self.assertEqual(websocket.close_reason, "Disconnected by PC owner")
+        self.assertFalse(self.dashboard._tokens)
+        self.assertFalse(self.dashboard._token_keys)
+        self.assertFalse(self.dashboard._aes_cache)
+        self.assertFalse(self.dashboard._pending_keys)
+        self.assertFalse(self.dashboard._device_sessions)
+        self.assertFalse(self.dashboard._phone_audio_active)
+        self.assertIsNone(self.dashboard._phone_audio_websocket)
+        self.assertFalse(self.dashboard._active_websockets)
+        self.assertFalse(self.dashboard._clients)
+        self.assertTrue(self.dashboard._command_queue.empty())
+        self.assertTrue(self.dashboard._phone_audio_queue.empty())
+        self.assertTrue(self.dashboard._phone_audio_out_queue.empty())
